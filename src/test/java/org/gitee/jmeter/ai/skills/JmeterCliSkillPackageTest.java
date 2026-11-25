@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Guards the externally distributed {@code skills/jmeter-cli/} package against the defect classes
- * found in the 2026-11-05 audit (see docs/agent-sessions/2026-11-05-jmeter-cli-skill-optimization-final.md).
+ * found in the 2026-11-05 audit. The cases below record the actionable conclusions.
  *
  * <p>Unlike the rest of the suite this reads repository sources rather than compiled classes: the
  * package is prose shipped to third-party agents, so its correctness is a property of the text.

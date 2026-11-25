@@ -11,7 +11,7 @@ rem
 rem Not covered: end-to-end CRUD (with --properties JSON).
 rem Reason: cmd quoting of JSON double-quotes is unreliable; and create_jmeter_element
 rem does not return elementId directly (needs find --json + jq). Use run-cli-tests.sh
-rem (git bash / Linux / macOS) for full end-to-end, or docs\jmeter-cli-test-cases.md section 4.
+rem (git bash / Linux / macOS) for full end-to-end, or documents\test\jmeter-cli-test-cases.md section 4.
 
 set "REPO_ROOT=%~dp0.."
 set "JH=%~1"
@@ -136,7 +136,7 @@ call :expect_exit 1 !errorlevel! "TC-RUN-11 stop idle exit 1"
 call :expect_exit 1 !errorlevel! "TC-RUN-12 shutdown idle exit 1"
 
 echo.
-echo --- End-to-end CRUD: use run-cli-tests.sh (git bash) or docs\jmeter-cli-test-cases.md section 4 ---
+echo --- End-to-end CRUD: use run-cli-tests.sh (git bash) or documents\test\jmeter-cli-test-cases.md section 4 ---
 echo.
 
 :summary

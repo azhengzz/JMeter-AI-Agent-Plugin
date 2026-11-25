@@ -127,7 +127,7 @@ mvn clean package -DskipTests
 - **BuiltinCommands** - 内置命令定义
 - **CommandContext** - 命令执行上下文
 
-#### Goal 自主闭环 (`/goal`，见 `openspec/specs/goal-autonomous-loop/` 与 `test-plan-verification/`)
+#### Goal 自主闭环 (`/goal`，见 `openspec/specs/goal-autonomous-loop/` 与 `openspec/specs/test-plan-verification/`)
 `/goal <需求>` 触发的目标驱动脚本开发闭环（完整移植 Nanobot /goal 骨架 + 本插件特有的确定性验证层）：
 - **命令层**：`/goal` 必须内联需求（无参 usage、busy 拒绝先 Stop）；命令只打 goal 标记（`CommandContext` 附件）+ 返回 null 放行进普通回合，`AgentRunSpec.goalRequested` 透传 = goal 变更权限
 - **状态**：`GoalState`（active/paused/completed/cancelled/blocked 状态机 + smokeAttempts/continuationRounds/验证证据）持久于 session jsonl 头行 `metadata.goal_state`——`/new` 清消息不清 goal（active 与 paused 均存活），且重置后活跃 goal 以翻转后新代数自动重新点火续跑（新租约，垂死回合旧代数切片照旧被栅栏丢弃；关闭整合清空腿 archive=false 豁免不重火）、终结仅经 update_goal（含必填 recap）。goal 引擎路径取会话经 `goalSession` 重载（invalidate 摘缓存后裸 get 恒 null，曾致 /new 后 ▶ 静默失灵）。**paused 为非终态**：用户 Stop 打断 goal active 回合 → 回合终态自动收敛 PAUSED（auto-converge，静默取消不触发）；GUI ⏸/▶ 直写迁移（`AgentLoop.pauseActiveGoal/resumePausedGoal`，不经模型，⏸ 收敛经 commonPool 即时落盘不等垂死回合收尾——中止是协作式的、在跑 LLM/工具批须跑完；恢复投放续跑片、预算续算）；PAUSED 阻断续跑调度（`isActive()` 严格语义）并注入宿主暂停指令（禁止本轮自发推进——纯静默抑制敌不过会话历史势能）、期间 create_goal 拒绝并提示；验证证据与冒烟计数在 active/paused 均记账（`isOngoing()`），终态停账。goal 状态变更经 `GoalState.store()` 咽喉点广播（`GoalStateEvents`，独立于回合事件流）驱动 GUI（见「Goal 状态 UI」）
@@ -136,13 +136,13 @@ mvn clean package -DskipTests
 - **护栏**：`GoalRuntime` 提示词/合成消息单一来源（workspace `goal.md` 模板，两态渲染）；防收工 nudge（无工具终答且 goal 活跃 → 注入顶回，连续两次放行）；冒烟上限 → 结构化交回；迭代耗尽 → 跨回合自动续跑（REPUBLISH 回合、不渲染 You 行、每片全额预算）
 - **注入门控**：goal 提示只进本地/CLI 回合，IPC 委派回合不注入；goal PAUSED 期间任何回合不注入（含 /goal 新需求回合——由 create_goal 拒绝门兜底）。注入形态对齐 Nanobot 的指令/数据分离：纪律文本（guidance）进独立 `[Goal Runtime Guidance — host instructions]` 包裹，状态数据（objective/冒烟计数/证据）进标准 Runtime Context metadata 包裹；复合块尾随环境块之后，持久化时随 `_runtime_context` 标记整体剥离
 
-#### Goal 状态 UI (`goal-status-ui`，见 `openspec/changes/goal-status-ui/`)
+#### Goal 状态 UI (`goal-status-ui`，见 `openspec/specs/goal-status-ui/`)
 goal 生命周期的 GUI 呈现与处置（回合事件流之外的独立通道——`GoalStateEvents` 静态广播，监听者契约对齐 TurnSubscriber：线程不保证/不取锁/O(μs)/恰一次 invokeLater）：
 - **GoalStrip**（gui）- 输入卡 goal 状态条：**全宽色带贴输入卡顶**（卡壳 NORTH、藏在输入区内边距之外；状态色淡染铺满组件宽，圆角外形由 RoundedBorderPanel 的 paintChildren 裁剪统一负责、不自绘圆角描边，底部状态色发丝线锚定分界——消除「圆角芯片内嵌白底」的盒中盒割裂感）+ 五态着色（ACTIVE=info/BLOCKED=warning 琥珀常驻/PAUSED=灰/终态 ✓✕）+ ⏸/▶ 互斥操作钮（GUI 直写引擎入口、24px 方形命中区）+ chevron 卡内内联展开完整目标（markdown、面板高 ~40% clamp、**展开体仅渲染 objective**——uiSummary 已在 header 常驻，正文重复会以两种字号呈现同一段文字；header 与正文同用 body 字号，收起态行高 GOAL_STRIP_HEIGHT=28）；◎ 图标呼吸仅 ACTIVE（与光晕同节奏、停表保留相位帧，PAUSED/BLOCKED/终态/面板隐藏静态，恢复可见续跑——面板 SHOWING_CHANGED 桥接 setHostShowing）；终态链 HOLD 1.5s→FADING 200ms 渐隐（保持占位高度）→收起（hold 表 fire 后须显式 stop——Swing Timer 默认 repeats=true，漏停即永久复燃）；复活快照取消终态计时。更新纪律：高频（冒烟/续跑计数）repaint-only 去重，仅出现/消失/展开/收起是 revalidate 边界
 - **GoalGlowPainter + GoalGlowAnimator** - 输入卡外围光环绘制器 + 光晕动画器。绘制器是**零布局**方案：光环由面板 `paintComponent`（子组件之前）画进输入卡外侧的既有静区（页边距 6 + 输入坞上方空隙 8），环带外延 ≤5.5px 恰好放得下，点亮/熄灭**不改任何布局尺寸**（早期壳层动态留边方案在固定像素宽度的分栏下拿不到新像素，多出的边距从卡片身上扣——光晕一点亮输入卡缩小 20px，已废弃；面板持有 `inputCard` 字段换算卡片矩形，`repaintGlowBand` 对外扩 8px 的光晕带做区域 repaint，熄灭沿复用同一卡片矩形清残影）。动画器：ACTIVE「涟漪 + 扫掠」双动画（三圈递减环各圈相位错开成涟漪，80ms 帧、alpha [0.28,0.60]，叠加绕边 6°/帧 ≈ 4.8s 一圈的 LinearGradientPaint 扫掠高亮头亮尾隐）；BLOCKED 静态琥珀环 Timer 停；PAUSED/终态熄灭；面板 SHOWING_CHANGED 暂停/恢复防后台空转
 - **面板接线**（AiChatPanel）- 先订阅后 hydrate（缓存 `lastKnown` 优先、磁盘腿兜底；终态历史不回放）；`/new` 代数翻转不清状态条（goal 跨会话存活锚）；`lastGoalSnapshot` 暂存 + 构造末尾 EDT 冲刷，防「订阅先于 UI 字段就位」窗口丢事件
 
-#### 浏览器录制 (`recorder`，见 `openspec/changes/browser-recording/` 与 `docs/browser-recording.md`)
+#### 浏览器录制 (`recorder`，见 `openspec/specs/browser-recording/` 与 `documents/browser-recording.md`)
 CDP 直连 Chrome 的浏览器录制能力（无代理/无 MITM 证书）：两阶段状态机 IDLE→ARMED（预备态零采集）→RECORDING→收官；注入脚本、UI 事件监听与控制 binding 运行在 **CDP 隔离世界**（页面主世界不可见不可调，防伪造）；录制期 Set-Cookie 取自 `Network.responseReceivedExtraInfo`（`responseReceived.headers` 被 Chrome 裁剪）；cookie 三源（基线 ∪ Set-Cookie ∪ 停止刷新）按 domain+path+name 合并。核心类：
 - **RecorderEngine** - 状态机/双通道收官/single-flight 幂等/宽限补拉/JVM 退出钩子/cookie 三源
 - **RecorderConfig / RecorderRuntime / RecorderParams / RecordingStore / EventFilter / RecorderScripts** - 配置（`jmeter.ai.recorder.*`）/进程单会话持有/参数记忆/`rec_{yyyyMMdd-HHmmss}-{instanceId}` jsonl 落盘/过滤与字节截断/注入脚本
@@ -285,7 +285,7 @@ CDP 直连 Chrome 的浏览器录制能力（无代理/无 MITM 证书）：两�
 
 ### 多实例协调与会话隔离
 
-同时打开多个 JMeter 实例时，本插件保证：每个实例用独立的会话文件（互不串扰上下文），关闭时自动归档记忆，且实例间可互相发现并委派任务（共享 IPC 通道）。详见 `openspec/changes/multi-instance-session-ipc/`。
+同时打开多个 JMeter 实例时，本插件保证：每个实例用独立的会话文件（互不串扰上下文），关闭时自动归档记忆，且实例间可互相发现并委派任务（共享 IPC 通道）。详见 `openspec/specs/instance-coordination/` 与 `openspec/specs/per-instance-session/`。
 
 #### 实例上下文 (`org.gitee.jmeter.ai.instance`)
 - **InstanceContext** - 进程单例，持有本次启动的 `instanceId`（`{pid}-{startedAtMs}`），是每实例会话键、注册表锚点与委派寻址的唯一来源（`currentSessionKey()` 受 `agent.session.per-instance` 门控，false 回退全局 legacy 键）
@@ -443,7 +443,7 @@ Agent 的技能通过文件系统组织，每个技能包含一个 `SKILL.md` �
 - `jmeter.ai.temperature` - 响应创造力 (0.0-1.0)
 - `jmeter.ai.max.history.size` - 对话历史限制
 
-**多实例会话与协调（会话隔离、关闭整合与 IPC 均默认开启）：** 每个实例用独立会话文件（`sessions/{instanceId}.jsonl`），关闭时把未整合消息归档进共享 HISTORY.md（可选深度提炼写 MEMORY.md 供他实例系统提示可见），并通过 IPC 让实例间互相发现打开的 jmx 并委派任务。关闭记忆整合与跨实例协作无独立开关（整合始终开启，协作随 IPC 开关），详见 `openspec/changes/multi-instance-session-ipc/`。
+**多实例会话与协调（会话隔离、关闭整合与 IPC 均默认开启）：** 每个实例用独立会话文件（`sessions/{instanceId}.jsonl`），关闭时把未整合消息归档进共享 HISTORY.md（可选深度提炼写 MEMORY.md 供他实例系统提示可见），并通过 IPC 让实例间互相发现打开的 jmx 并委派任务。关闭记忆整合与跨实例协作无独立开关（整合始终开启，协作随 IPC 开关），详见 `openspec/specs/instance-coordination/` 与 `openspec/specs/per-instance-session/`。
 
 - `agent.session.per-instance` - 每实例独立会话文件（默认 `true`；false 回退全局 `jmeter-ai-chat` 键）
 - `agent.memory.consolidate-on-exit.timeout.ms` - 关闭整合"深度提炼"有界超时毫秒（默认 `300000`）
@@ -454,7 +454,7 @@ Agent 的技能通过文件系统组织，每个技能包含一个 `SKILL.md` �
 - `jmeter.ai.ipc.bind` / `jmeter.ai.ipc.port` / `jmeter.ai.ipc.token` - 绑定地址（仅 loopback）/端口（0 自动分配）/鉴权 token（空则随机生成）
 - `jmeter.ai.ipc.agent.timeout.ms` - `/agent` 路由同步等待超时毫秒（默认 `300000`）
 
-**异步子代理（SubAgent，默认关闭）：** 主代理通过 `spawn` 工具把只读分析任务委派给后台子代理（隔离的只读工具集 + 临时会话，不污染主会话），结果回合内回注。详见 `openspec/changes/add-async-subagent/`。
+**异步子代理（SubAgent，默认关闭）：** 主代理通过 `spawn` 工具把只读分析任务委派给后台子代理（隔离的只读工具集 + 临时会话，不污染主会话），结果回合内回注。详见 `openspec/specs/async-subagent/`。
 
 - `agent.subagent.enabled` - 总开关（默认 `false`；关闭时不注册 `spawn`/`subagent_status`）
 - `agent.subagent.max.concurrent` - 每主会话并发子代理上限（默认 `1`）
@@ -465,7 +465,7 @@ Agent 的技能通过文件系统组织，每个技能包含一个 `SKILL.md` �
 
 完整可配置项见 `jmeter-ai-sample.properties`。
 
-**GUI 运行结果采集（默认开启）：** 一个全局 JMeter `Start.class` 预监听器在用户点击 GUI Run 按钮（或 Run Thread Group）发起的本地运行前注入结果收集器，使 `get_test_status` / `get_test_results` 对用户发起的运行也返回实时数据（并在 `get_test_status` 显示运行来源 USER/AGENT）。`run_test` 的采集不受影响、开关关闭时仍工作；`Save.class` 预监听器始终剥离收集器节点以防泄漏进 `.jmx`。详见 `openspec/changes/capture-gui-run-results/`。
+**GUI 运行结果采集（默认开启）：** 一个全局 JMeter `Start.class` 预监听器在用户点击 GUI Run 按钮（或 Run Thread Group）发起的本地运行前注入结果收集器，使 `get_test_status` / `get_test_results` 对用户发起的运行也返回实时数据（并在 `get_test_status` 显示运行来源 USER/AGENT）。`run_test` 的采集不受影响、开关关闭时仍工作；`Save.class` 预监听器始终剥离收集器节点以防泄漏进 `.jmx`。详见 `openspec/specs/run-result-capture/`。
 
 - `agent.runcapture.enabled` - 仅门控 `Start.class` 预监听器注册（默认 `true`）；关闭时 GUI 运行不采集，但 `run_test` 仍采集
 
@@ -474,7 +474,7 @@ Agent 的技能通过文件系统组织，每个技能包含一个 `SKILL.md` �
 - `agent.goal.max.continuations` - 单个 goal 的跨回合自动续跑次数上限（默认 `5`；以 goal 为单位，replace 重置；Nanobot 硬编码 12 不可配，此处参数化为有意偏离）
 - `agent.goal.smoke.limit` - 单个 goal 的冒烟修复轮次上限（默认 `3`；`run_test` smoke 尝试按 goal 累计，耗尽后 complete 免证据但 recap 须含遗留风险）
 
-**浏览器录制（`jmeter.ai.recorder.*`，见 `openspec/changes/browser-recording/`）：** 默认开启；Chrome 专用（Edge 不支持）。
+**浏览器录制（`jmeter.ai.recorder.*`，见 `openspec/specs/browser-recording/`）：** 默认开启；Chrome 专用（Edge 不支持）。
 
 - `jmeter.ai.recorder.enabled` - 总开关（默认 `true`；关闭时按钮与 5 个工具均不注册）
 - `jmeter.ai.recorder.browser` - 浏览器（默认 `chrome`，或可执行文件绝对路径；attach 模式 cdp.url/scan 配置已随 attach 移除删除）
@@ -484,6 +484,8 @@ Agent 的技能通过文件系统组织，每个技能包含一个 `SKILL.md` �
 - `jmeter.ai.recorder.start.url` / `jmeter.ai.recorder.include.domains` - 参数窗预填
 
 ## 开发参考
+
+**文档目录约定：** 持续维护、需被仓库内文档引用的资料放 `documents/`；`docs/` 与 `TODO/` 是 `.gitignore` 排除的本地工作区，仅用于评审记录、临时分析与设计草稿，README、公开指南及现行架构说明不得链接到其中。`openspec/changes/archive/` 是历史快照，保留当时的文件路径引用，不回填改写。
 
 **JMeter 源码路径：**
 ```

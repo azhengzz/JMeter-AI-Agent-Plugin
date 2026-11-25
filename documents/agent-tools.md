@@ -93,4 +93,4 @@
 | `get_recording_status` | 查询会话状态与请求/UI 事件计数、数据目录 |
 | `import_recording` | 把已有录制场次确定性转换为独立骨架 .jmx（「稍后导入」入口，goal 回合可用） |
 
-增强套路（业务分组、`${var}` 关联提取、参数化、断言）见技能参考 `skills/jmeter/references/recording-workflow.md`。
+增强套路（业务分组、`${var}` 关联提取、参数化、断言）见技能参考 [录制增强指南](../src/main/jmeter-agent/skills/jmeter/references/recording-workflow.md)。

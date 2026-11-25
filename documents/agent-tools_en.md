@@ -93,4 +93,4 @@ Shares the same recording session with the GUI ●REC button (single-session mut
 | `get_recording_status` | Query session state, request/UI event counts, and the data directory |
 | `import_recording` | Deterministically convert an existing recording session into a standalone skeleton .jmx (the "import later" entry point; available during goal turns) |
 
-For enhancement patterns (business grouping, `${var}` correlation extraction, parameterization, assertions) see the skill reference `skills/jmeter/references/recording-workflow.md`.
+For enhancement patterns (business grouping, `${var}` correlation extraction, parameterization, assertions) see the skill reference [recording workflow reference](../src/main/jmeter-agent/skills/jmeter/references/recording-workflow.md).

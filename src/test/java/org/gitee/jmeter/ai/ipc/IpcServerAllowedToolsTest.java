@@ -47,7 +47,7 @@ class IpcServerAllowedToolsTest {
         for (String blocked : Set.of(
                 // fs/web/exec 封禁族
                 "read_file", "write_file", "edit_file", "list_dir", "web_search", "web_fetch", "exec",
-                // 跨实例协作 / goal / 子代理族(默认注册但白名单外,与 docs/test §6.3 口径一致)
+                // 跨实例协作 / goal / 子代理族(即便注册或启用也恒在白名单外;deny-by-default 一律 400 拒绝)
                 "delegate_to_instance", "list_instances", "read_instance_session",
                 "create_goal", "update_goal", "spawn", "subagent_status")) {
             assertFalse(IpcServer.ALLOWED_TOOLS.contains(blocked),

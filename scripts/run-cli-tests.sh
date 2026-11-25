@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# jmeter-cli 全用例回归:覆盖 docs/jmeter-cli-test-cases.md 的用例(按 TC-ID 逐条),含 §9 RUN 测试执行链路。
+# jmeter-cli 全用例回归:覆盖 documents/test/jmeter-cli-test-cases.md 的用例(按 TC-ID 逐条),含 §9 RUN 测试执行链路。
 #
 # 用法: ./run-cli-tests.sh [JMETER_HOME]
 # 依赖: bash + grep + curl(无 jq 依赖;用 grep 从 CLI 输出提取 elementId)
