@@ -23,7 +23,7 @@ jmeter-cli save                                                 # 保存当前�
 jmeter-cli agent "再加一个 5 用户的线程组"
 ```
 
-完整命令清单、127 条测试用例与一键回归脚本见 [../docs/test/jmeter-cli-test-cases.md](../docs/test/jmeter-cli-test-cases.md)；实现方案见 [../TODO/cli-support-plan.md](../TODO/cli-support-plan.md)。
+完整命令清单、142 条测试用例与一键回归脚本见 [../docs/test/jmeter-cli-test-cases.md](../docs/test/jmeter-cli-test-cases.md)；实现方案见 [../TODO/cli-support-plan.md](../TODO/cli-support-plan.md)。
 
 `skills/jmeter-cli/` 是面向**第三方 Agent**（如 OpenClaw、Hermes、Codex 等外部自动化工具）使用的 skill 文档，指导它们通过 `jmeter-cli` 命令操作运行中的 JMeter GUI 实例。它不在插件内加载，而是由外部 Agent 的 skill 系统读取。
 

@@ -2,12 +2,14 @@ package org.gitee.jmeter.ai.agent.tools.jmeter.utils;
 
 import org.apache.jmeter.gui.tree.JMeterTreeNode;
 import org.apache.jmeter.gui.tree.JMeterTreeModel;
+import org.apache.jmeter.samplers.SampleSaveConfiguration;
 import org.apache.jorphan.collections.HashTree;
 import org.apache.jmeter.testelement.TestElement;
 import org.apache.jmeter.testelement.TestPlan;
 import org.apache.jmeter.testelement.property.JMeterProperty;
 import org.apache.jmeter.testelement.property.PropertyIterator;
 import org.apache.jmeter.testelement.property.CollectionProperty;
+import org.apache.jmeter.testelement.property.ObjectProperty;
 import org.apache.jmeter.testelement.property.TestElementProperty;
 import org.gitee.jmeter.ai.utils.AiConfig;
 import org.gitee.jmeter.ai.utils.JMeterElementManager;
@@ -189,6 +191,12 @@ public class JMeterTreeUtils {
                     if (items != null && !items.isEmpty()) {
                         props.put(propName, items);
                     }
+                } else if (prop instanceof ObjectProperty
+                        && ((ObjectProperty) prop).getObjectValue() instanceof SampleSaveConfiguration) {
+                    // SampleSaveConfiguration has no toString(), so the scalar fallback below would
+                    // emit an opaque "class@hash" string. Expand it into readable keys instead.
+                    props.put(propName, toSaveConfigMap(
+                            (SampleSaveConfiguration) ((ObjectProperty) prop).getObjectValue()));
                 } else {
                     String propValue = prop.getStringValue();
                     if (propValue != null && !propValue.isEmpty()) {
@@ -199,6 +207,49 @@ public class JMeterTreeUtils {
         }
 
         return props;
+    }
+
+    /**
+     * Expand a listener's save configuration into a keyed map, so tools that return element
+     * properties show which result fields the listener saves.
+     *
+     * <p>Keys and their order mirror the {@code saveConfig} property definitions in the listener
+     * schemas (ViewResultsTree / SummaryReport / AggregateReport), which makes the map valid as a
+     * {@code saveConfig} argument on the write path unchanged. Fields those schemas do not cover are
+     * deliberately left out: the write path rejects them as unknown nested parameters, so showing
+     * them would only invite rejected updates.
+     */
+    private static Map<String, Object> toSaveConfigMap(SampleSaveConfiguration config) {
+        Map<String, Object> saveConfig = new LinkedHashMap<>();
+        saveConfig.put("time", config.saveTime());
+        saveConfig.put("latency", config.saveLatency());
+        saveConfig.put("timestamp", config.saveTimestamp());
+        saveConfig.put("success", config.saveSuccess());
+        saveConfig.put("label", config.saveLabel());
+        saveConfig.put("code", config.saveCode());
+        saveConfig.put("message", config.saveMessage());
+        saveConfig.put("threadName", config.saveThreadName());
+        saveConfig.put("dataType", config.saveDataType());
+        saveConfig.put("encoding", config.saveEncoding());
+        saveConfig.put("assertions", config.saveAssertions());
+        saveConfig.put("subresults", config.saveSubresults());
+        saveConfig.put("responseData", config.saveResponseData());
+        saveConfig.put("samplerData", config.saveSamplerData());
+        saveConfig.put("xml", config.saveAsXml());
+        saveConfig.put("fieldNames", config.saveFieldNames());
+        saveConfig.put("responseHeaders", config.saveResponseHeaders());
+        saveConfig.put("requestHeaders", config.saveRequestHeaders());
+        saveConfig.put("assertionResultsFailureMessage", config.saveAssertionResultsFailureMessage());
+        saveConfig.put("bytes", config.saveBytes());
+        saveConfig.put("sentBytes", config.saveSentBytes());
+        saveConfig.put("url", config.saveUrl());
+        saveConfig.put("fileName", config.saveFileName());
+        saveConfig.put("hostname", config.saveHostname());
+        saveConfig.put("threadCounts", config.saveThreadCounts());
+        saveConfig.put("sampleCount", config.saveSampleCount());
+        saveConfig.put("idleTime", config.saveIdleTime());
+        saveConfig.put("connectTime", config.saveConnectTime());
+        return saveConfig;
     }
 
     /**

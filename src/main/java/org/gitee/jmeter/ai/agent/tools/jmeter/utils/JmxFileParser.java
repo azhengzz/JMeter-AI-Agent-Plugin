@@ -37,6 +37,9 @@ import org.gitee.jmeter.ai.utils.AiConfig;
  *   <li>{@code <elementProp>} with nested props only → {@code Map<String, Object>}</li>
  *   <li>{@code <collectionProp>} direct → {@code List<Map>}</li>
  * </ul>
+ * One deliberate difference: {@code <objProp>} values such as a listener's {@code saveConfig} are
+ * not parsed and are absent from the output, whereas {@code buildPropertiesData} expands them into
+ * a keyed map.
  */
 public final class JmxFileParser {
 

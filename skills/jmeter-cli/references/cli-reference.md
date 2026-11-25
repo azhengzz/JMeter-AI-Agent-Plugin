@@ -124,6 +124,8 @@ Options: `--includeProperties <bool>` (default `true`), `--maxDepth <n>` (-1 = u
 
 Defaults are `includeProperties=true` and `maxDepth=-1` — always pass both explicitly. `elementType` in this output is the **Java class simple name** (`HTTPSamplerProxy`), not the registry key (`httpsampler`) — the two vocabularies are not interchangeable, see [element-types.md](element-types.md). Property values longer than ~2048 characters end with `...(truncated)`; never feed a truncated value back through `update`.
 
+A listener's `saveConfig` is returned as an object of booleans keyed by the listener schema's property names (`saveConfig.time`, `saveConfig.responseData`, ...), so you can see which result fields it saves. `saveConfig` is replaced as a whole on `update`: keys you leave out fall back to JMeter's defaults, not to the listener's current values. To change one key, send back the whole object you read, with that key changed.
+
 ### `script-info`
 
 Show the currently-open `.jmx` path plus JMeter/Java versions and JMeter home. `scriptFilePath` / `scriptFileName` are JSON **`null`** when the plan is unsaved (not empty strings).

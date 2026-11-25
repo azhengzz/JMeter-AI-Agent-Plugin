@@ -236,7 +236,7 @@ CDP 直连 Chrome 的浏览器录制能力（无代理/无 MITM 证书）：两�
 - **SchemaBasedPropertyHandler** - 基于 schema 将参数应用到 JMeter 元素；含非标量覆盖护栏——未知属性兜底分支预扫描（fail-fast），拒绝以标量覆盖既有结构化属性（Collection/Map/TestElement/ObjectProperty，任一命中整批拒绝不改写），违规经工具层转教学式错误（指明属性名/结构化类别；指引按 schema 有无分支——无 schema 明示不可经工具设置并指引 GUI 手工编辑、有 schema 指引核对属性名，均不建议结构化重试），create/update/batch_update 共用同一路径全量生效
 
 #### JMeter 工具类 (`tools/jmeter/utils`)
-- **JMeterTreeUtils** - JMeter 树操作工具
+- **JMeterTreeUtils** - JMeter 树操作工具；`buildPropertiesData` 是 `get_test_plan_tree` / `find_element` / `get_selected_element` / `open_jmx_file` / `query_element_properties` 的属性输出唯一出口（标量一律字符串，嵌套测试元素与集合为映射/列表）。监听器 `saveConfig`（`ObjectProperty` 持有的 `SampleSaveConfiguration`，本身无 `toString()`、兜底会输出「类名@内容哈希」）展开为布尔映射：键集与键序同监听器 schema 的 `saveConfig` 定义，读出结构可原样作为写入入参（写侧是整对象替换，未提供的键回落 JMeter 缺省，故须带全量键写回）；schema 增删键须同步 `toSaveConfigMap`，守卫测试 `JMeterTreeUtilsTest` 按有序键列表逐份比对三份监听器 schema。`parse_jmx_file` 走独立 DOM 解析器（`JmxFileParser` 不识别 `objProp`），不输出 `saveConfig`。见 `openspec/specs/property-output-shape/`
 
 #### 文件系统工具 (`tools/filesystem`)
 - **AbstractFsTool** - 文件系统工具基类

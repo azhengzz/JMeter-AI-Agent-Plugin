@@ -56,11 +56,11 @@ ex1()  { if [ "$RC" -eq 1 ]; then ok "$1"; else fail "$1 (exit=$RC want 1)"; fi;
 ex2()  { if [ "$RC" -eq 2 ]; then ok "$1"; else fail "$1 (exit=$RC want 2)"; fi; }
 ex01() { if [ "$RC" -eq 0 ] || [ "$RC" -eq 1 ]; then ok "$1"; else fail "$1 (exit=$RC want 0|1)"; fi; }
 # 输出含关键词
-out() { if echo "$OUT" | grep -qiF "$2"; then ok "$1"; else fail "$1 (stdout 缺 '$2')"; fi; }
-err() { if echo "$ERR" | grep -qiF "$2"; then ok "$1"; else fail "$1 (stderr 缺 '$2')"; fi; }
+out() { if echo "$OUT" | grep -qiF -- "$2"; then ok "$1"; else fail "$1 (stdout 缺 '$2')"; fi; }
+err() { if echo "$ERR" | grep -qiF -- "$2"; then ok "$1"; else fail "$1 (stderr 缺 '$2')"; fi; }
 # 输出/错误【不含】关键词(断言"未被白名单拒绝"等否定语义)
-notout() { if echo "$OUT" | grep -qiF "$2"; then fail "$1 (stdout 不应含 '$2')"; else ok "$1"; fi; }
-noterr() { if echo "$ERR" | grep -qiF "$2"; then fail "$1 (stderr 不应含 '$2')"; else ok "$1"; fi; }
+notout() { if echo "$OUT" | grep -qiF -- "$2"; then fail "$1 (stdout 不应含 '$2')"; else ok "$1"; fi; }
+noterr() { if echo "$ERR" | grep -qiF -- "$2"; then fail "$1 (stderr 不应含 '$2')"; else ok "$1"; fi; }
 
 # 从 CLI 输出提取首个 elementId
 extract_id() { echo "$1" | grep -oE '"elementId"[[:space:]]*:[[:space:]]*[0-9]+' | grep -oE '[0-9]+' | head -1; }
@@ -206,7 +206,7 @@ R $CLI batch --elementIds "$S1,$S2" --properties '{"HTTPSampler.domain":"batch.e
 R $CLI batch --elementIds "$TG,$S1" --properties '{"HTTPSampler.domain":"x.com"}' $GH; ex1 "TC-CRUD-09 batch 跨类型(工具拒绝)exit"; err "TC-CRUD-09 文案" "different types"
 R $CLI batch --elementIds "$S1" --properties '{"HTTPSampler.domain":"single.example.com"}' $GH; ex0 "TC-CRUD-10 batch 单 id exit"
 R $CLI create --elementType bogus_type --elementName X --parentId "$TG" $GH; ex1 "TC-CRUD-11 非法 elementType exit"
-R $CLI create --elementType threadgroup --elementName X --parentId "$TG" --properties '{bad json}' $GH; ex1 "TC-CRUD-12 非法 JSON exit"
+R $CLI create --elementType threadgroup --elementName X --parentId "$TG" --properties '{bad json}' $GH; ex2 "TC-CRUD-12 非法 JSON exit(usage 错误,parseJsonMap 抛 IAE)"
 R $CLI update --elementId 999999 --properties '{"HTTPSampler.path":"/x"}' $GH; ex1 "TC-CRUD-13 update 不存在 id exit"
 R $CLI delete --elementId 999999 $GH; ex1 "TC-CRUD-14 delete 不存在 id exit"
 
@@ -379,9 +379,137 @@ echo "--- 10) 清理 + 残留检查 ---"
 for id in "$TG" "$TG2" "$TG_TREE" "$E_TG" "$RUN_TG" "$STOP_TG"; do
     [ -n "$id" ] && $CLI delete --elementId "$id" $GH >/dev/null 2>&1
 done
-RESID="$($CLI find --searchBy name --query ZTEST_ $GH 2>/dev/null)$($CLI find --searchBy name --query E2E_ $GH 2>/dev/null)"
-if echo "$RESID" | grep -qE "ZTEST_|E2E_"; then
-    fail "残留检查(仍有 ZTEST_/E2E_ 元素)"
+# ===== 10b) SCFG saveConfig 读取形态(expand-save-config-output)=====
+# 监听器的 saveConfig 是 ObjectProperty 持有的 SampleSaveConfiguration(无 toString()):读取类工具须
+# 输出 28 键布尔对象(键序同监听器 schema),而不是 "SampleSaveConfiguration@<hash>" 字符串。
+# 本节放在清理之后:save/open 会整体回载计划,此前的 ZTEST_/E2E_ 元素必须已删干净。
+echo "--- 10b) SCFG saveConfig 读取形态 ---"
+# 取 JSON 文本中某个监听器的 saveConfig 块(属性行,形如 '    "time" : true,');不给节点名则取首个块
+scfg_block() {  # <json> [节点名]
+    if [ -n "${2:-}" ]; then
+        echo "$1" | awk -v n="$2" 'index($0, "\"name\" : \"" n "\""){seen=1}
+            seen && index($0, "\"saveConfig\" : {"){on=1; depth=match($0, /[^[:space:]]/) - 1; next}
+            on { indent=$0; sub(/[^[:space:]].*$/, "", indent); if (length(indent) <= depth) exit; print }'
+    else
+        echo "$1" | awk 'index($0, "\"saveConfig\" : {"){on=1; depth=match($0, /[^[:space:]]/) - 1; next}
+            on { indent=$0; sub(/[^[:space:]].*$/, "", indent); if (length(indent) <= depth) exit; print }'
+    fi
+}
+# 块内 "键" : true|false 行数
+scfg_keys() { echo "$1" | grep -cE '^[[:space:]]*"[A-Za-z]+"[[:space:]]*:[[:space:]]*(true|false),?$'; }
+# 属性行转成紧凑 JSON(参数为 JSON 文本):"time":true,...(去缩进、冒号两侧空格与末行逗号)
+scfg_json() { echo "$1" | sed -E 's/^[[:space:]]*"([A-Za-z]+)"[[:space:]]*:[[:space:]]*(true|false),?[[:space:]]*$/"\1":\2,/' | sed '$ s/,$//' | tr -d '\n'; }
+# 比较两个 JSON 块的内容,忽略节点深度造成的缩进差异
+scfg_same() { [ "$(echo "$1" | tr -d '[:space:]')" = "$(echo "$2" | tr -d '[:space:]')" ]; }
+
+# 先清掉同名残留:探测/上次运行可能已存在 SCFG_A/SCFG_SDW,同名会让「按名取块」拿到错的元素
+for nm in SCFG_A SCFG_SDW; do
+    for id in $($CLI find --searchBy name --query "$nm" $GH 2>/dev/null | grep -oE '"elementId"[[:space:]]*:[[:space:]]*[0-9]+' | grep -oE '[0-9]+'); do
+        $CLI delete --elementId "$id" $GH >/dev/null 2>&1
+    done
+done
+SCFG_A=$(mk viewresultstree SCFG_A "$ROOT" '{}')
+[ -n "$SCFG_A" ] && ok "SCFG 数据准备 SCFG_A (id=$SCFG_A)" || fail "SCFG 数据准备 SCFG_A"
+# create 会把新节点设为 GUI 当前选中 → 紧随其后的 get(无 --elementId)即 get_selected_element
+R $CLI get $GH; ex0 "TC-SCFG-03 get(当前选中=刚 create 的监听器)exit"; out "TC-SCFG-03 命中新建监听器" "SCFG_A"
+BLK_SEL=$(scfg_block "$OUT")
+
+R $CLI tree $GH; ex0 "TC-SCFG-01 tree exit"; out "TC-SCFG-01 saveConfig 输出为对象" '"saveConfig" : {'
+notout "TC-SCFG-01 无 SampleSaveConfiguration@ 哈希串" "SampleSaveConfiguration@"
+out "TC-SCFG-01 同级标量仍为字符串" '"ResultCollector.error_logging" : "'
+BLK_A=$(scfg_block "$OUT" SCFG_A)
+if [ "$(scfg_keys "$BLK_A")" -eq 28 ] && [ "$(scfg_keys "$BLK_A")" -eq "$(echo "$BLK_A" | grep -c .)" ]; then
+    ok "TC-SCFG-01 saveConfig 28 键且全为布尔"
+else
+    fail "TC-SCFG-01 saveConfig 键数/类型 (keys=$(scfg_keys "$BLK_A") lines=$(echo "$BLK_A" | grep -c .) want 28/28)"
+fi
+if echo "$BLK_A" | head -1 | grep -q '"time"' && echo "$BLK_A" | tail -1 | grep -q '"connectTime"'; then
+    ok "TC-SCFG-01 键序同监听器 schema(首 time、尾 connectTime)"
+else
+    fail "TC-SCFG-01 键序与 schema 不一致"
+fi
+if [ -n "$BLK_SEL" ] && scfg_same "$BLK_SEL" "$BLK_A"; then ok "TC-SCFG-03 saveConfig 与 tree 逐键一致"; else fail "TC-SCFG-03 saveConfig 与 tree 不一致"; fi
+
+R $CLI get --elementId "$SCFG_A" $GH; ex0 "TC-SCFG-02 get --elementId exit"
+if [ "$(scfg_block "$OUT")" = "$BLK_A" ]; then ok "TC-SCFG-02 get --elementId 的 saveConfig 与 tree 逐键一致"; else fail "TC-SCFG-02 saveConfig 与 tree 不一致"; fi
+R $CLI find --searchBy name --query SCFG_A $GH; ex0 "TC-SCFG-04 find name exit"
+if [ "$(scfg_block "$OUT" SCFG_A)" = "$BLK_A" ]; then ok "TC-SCFG-04 find 结果的 saveConfig 与 tree 逐键一致"; else fail "TC-SCFG-04 saveConfig 与 tree 不一致"; fi
+R $CLI query --propertyName saveConfig $GH; ex0 "TC-SCFG-05 query --propertyName saveConfig exit"; out "TC-SCFG-05 命中监听器" "SCFG_A"
+if [ "$(scfg_block "$OUT" SCFG_A)" = "$BLK_A" ]; then ok "TC-SCFG-05 query 结果的 saveConfig 与 tree 逐键一致"; else fail "TC-SCFG-05 saveConfig 与 tree 不一致"; fi
+R $CLI query --propertyName saveConfig.responseData --propertyValue true $GH; ex0 "TC-SCFG-06 按值查询嵌套键 exit"
+notout "TC-SCFG-06 按值不命中(已知限制:嵌套键不参与按值匹配)" "SCFG_A"
+
+# 读出的结构原样作为 saveConfig 入参整体写回:只有改动的那个键变化
+CUR=$(echo "$BLK_A" | grep '"responseData"' | grep -oE 'true|false')
+[ "$CUR" = "true" ] && NEW=false || NEW=true
+FULL7=$(scfg_json "$(echo "$BLK_A" | sed -E "s/(\"responseData\"[[:space:]]*:[[:space:]]*)(true|false)/\1$NEW/")")
+R $CLI update --elementId "$SCFG_A" --properties "{\"saveConfig\":{$FULL7}}" $GH
+ex0 "TC-SCFG-07 update 全量写回 exit"
+R $CLI get --elementId "$SCFG_A" $GH; BLK_W=$(scfg_block "$OUT")
+if echo "$BLK_W" | grep '"responseData"' | grep -q "$NEW" && [ "$(echo "$BLK_W" | grep -v '"responseData"')" = "$(echo "$BLK_A" | grep -v '"responseData"')" ]; then
+    ok "TC-SCFG-07 仅改动键变化,其余 27 键保持"
+else
+    fail "TC-SCFG-07 写回后其它键发生变化"
+fi
+
+# JMeter 缺省块:对另一个全新监听器只传一个键,其余 27 键即 JMeter 运行时缺省。
+# 工具 create 出的监听器拿的是 schema 缺省,二者可以不同——不能拿新建监听器当"缺省"基线。
+SCFG_B=$(mk viewresultstree SCFG_B "$ROOT" '{}')
+$CLI update --elementId "$SCFG_B" --properties '{"saveConfig":{"time":true}}' $GH >/dev/null 2>&1
+R $CLI get --elementId "$SCFG_B" $GH; BLK_D=$(scfg_block "$OUT")
+# 先把 A 全量写成「缺省块逐键取反」,再只传一个键:其余键必须回到 JMeter 缺省,而不是保持当前值
+FLIP8=$(echo "$BLK_D" | sed -E 's/^[[:space:]]*"([A-Za-z]+)"[[:space:]]*:[[:space:]]*true,?[[:space:]]*$/"\1":false,/; t; s/^[[:space:]]*"([A-Za-z]+)"[[:space:]]*:[[:space:]]*false,?[[:space:]]*$/"\1":true,/' | sed '$ s/,$//' | tr -d '\n')
+R $CLI update --elementId "$SCFG_A" --properties "{\"saveConfig\":{$FLIP8}}" $GH; ex0 "TC-SCFG-08 前置:全量写成缺省取反 exit"
+R $CLI get --elementId "$SCFG_A" $GH; BLK_F=$(scfg_block "$OUT")
+R $CLI update --elementId "$SCFG_A" --properties '{"saveConfig":{"time":true}}' $GH; ex0 "TC-SCFG-08 update 只传一个键 exit"
+R $CLI get --elementId "$SCFG_A" $GH; BLK_P=$(scfg_block "$OUT")
+if [ "$(echo "$BLK_P" | grep -v '"time"')" = "$(echo "$BLK_D" | grep -v '"time"')" ] && [ "$(echo "$BLK_P" | grep -v '"time"')" != "$(echo "$BLK_F" | grep -v '"time"')" ]; then
+    ok "TC-SCFG-08 未提供的键回落 JMeter 缺省(整对象替换),不保持当前值"
+else
+    fail "TC-SCFG-08 未提供的键未回落 JMeter 缺省"
+fi
+
+R $CLI update --elementId "$SCFG_A" --properties '{"saveConfig":{"notAKey":true}}' $GH; ex1 "TC-SCFG-09 schema 外的嵌套键 exit"
+err "TC-SCFG-09 文案" "Unknown nested parameter"
+R $CLI get --elementId "$SCFG_A" $GH
+if [ "$(scfg_block "$OUT")" = "$BLK_P" ]; then ok "TC-SCFG-09 被拒后元素不变"; else fail "TC-SCFG-09 被拒后元素被改动"; fi
+
+R $CLI tree --includeProperties false $GH; ex0 "TC-SCFG-10 tree --includeProperties false exit"
+notout "TC-SCFG-10 输出不含 properties/saveConfig" "saveConfig"; notout "TC-SCFG-10 输出不含 properties" '"properties"'
+
+# 经 JMeter 自带的 Save 落盘再回载(与 GUI 打开文件同路径);把 B 改名并换成无 schema 的 Simple Data Writer
+SCFG_DIR="$(mktemp -d)"; SCFG_JMX="$SCFG_DIR/scfg_open.jmx"
+R $CLI save --file "$SCFG_JMX" $GH; ex0 "SCFG 前置:save 当前计划(含两个监听器)"
+R $CLI get --elementId "$SCFG_B" $GH; BLK_B=$(scfg_block "$OUT")
+sed -e '/testname="SCFG_B"/{s/ViewResultsFullVisualizer/SimpleDataWriter/;s/SCFG_B/SCFG_SDW/}' "$SCFG_JMX" > "$SCFG_DIR/scfg_sdw.jmx"
+R $CLI open --file "$SCFG_DIR/scfg_sdw.jmx" --includeProperties true $GH; ex0 "TC-SCFG-11 open --includeProperties true exit"
+BLK_S=$(scfg_block "$OUT" SCFG_SDW)
+if [ -n "$BLK_S" ] && [ "$(scfg_keys "$BLK_S")" -eq 28 ] && scfg_same "$BLK_S" "$BLK_B"; then
+    ok "TC-SCFG-11 回载后 28 键布尔,且与保存前逐键一致(无 schema 的 Simple Data Writer 同样展开)"
+else
+    fail "TC-SCFG-11 回载后的 saveConfig 键数或取值不符 (keys=$(scfg_keys "$BLK_S"))"
+fi
+notout "TC-SCFG-11 无 SampleSaveConfiguration@ 哈希串" "SampleSaveConfiguration@"
+R $CLI open --file "$SCFG_DIR/scfg_sdw.jmx" $GH; ex0 "TC-SCFG-12 open(缺省 includeProperties=false)exit"
+notout "TC-SCFG-12 输出不含 properties" '"properties"'; notout "TC-SCFG-12 输出不含 saveConfig" "saveConfig"
+R $CLI parse --file "$SCFG_DIR/scfg_sdw.jmx" $GH; ex0 "TC-SCFG-13 parse exit"; out "TC-SCFG-13 含监听器节点" "SCFG_SDW"
+notout "TC-SCFG-13 parse 不输出 saveConfig(DOM 解析器不识别 objProp 的已知差异)" "saveConfig"
+# 注意:不要删除 SCFG_DIR——计划当前关联的是其中的 scfg_sdw.jmx。
+# 删掉它会让后续 run_test 的 save-before-run 写不存在的文件而失败(实测:AgentResultCollector 被剥离、status 无运行)。
+# 临时目录由调用方/操作系统清理;SCFG_DIR 路径打印出来便于人工删除。
+echo "    (SCFG 临时目录保留以维持计划关联: $SCFG_DIR)"
+skip "TC-SCFG-14 agent 读 saveConfig" "依赖 LLM 回答行为,留人工(回合内工具返回与 TC-SCFG-01~05 走同一出口)"
+
+# open 回载的是整份计划:SCFG_A/SCFG_SDW 的 elementId 已变,按名查回后删除
+for nm in SCFG_A SCFG_SDW; do
+    for id in $($CLI find --searchBy name --query "$nm" $GH 2>/dev/null | grep -oE '"elementId"[[:space:]]*:[[:space:]]*[0-9]+' | grep -oE '[0-9]+'); do
+        $CLI delete --elementId "$id" $GH >/dev/null 2>&1
+    done
+done
+
+RESID="$($CLI find --searchBy name --query ZTEST_ $GH 2>/dev/null)$($CLI find --searchBy name --query E2E_ $GH 2>/dev/null)$($CLI find --searchBy name --query SCFG_ $GH 2>/dev/null)"
+if echo "$RESID" | grep -qE "ZTEST_|E2E_|SCFG_"; then
+    fail "残留检查(仍有 ZTEST_/E2E_/SCFG_ 元素)"
 else
     ok "残留检查(clean)"
 fi

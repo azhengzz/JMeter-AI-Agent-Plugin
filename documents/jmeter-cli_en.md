@@ -22,7 +22,7 @@ jmeter-cli save                                                 # save the plan 
 jmeter-cli agent "add another thread group with 5 users"
 ```
 
-The full command list, 127 test cases, and a one-shot regression script are in [../docs/test/jmeter-cli-test-cases.md](../docs/test/jmeter-cli-test-cases.md) (Chinese); the implementation plan is in [../TODO/cli-support-plan.md](../TODO/cli-support-plan.md) (Chinese).
+The full command list, 142 test cases, and a one-shot regression script are in [../docs/test/jmeter-cli-test-cases.md](../docs/test/jmeter-cli-test-cases.md) (Chinese); the implementation plan is in [../TODO/cli-support-plan.md](../TODO/cli-support-plan.md) (Chinese).
 
 `skills/jmeter-cli/` is the skill documentation for **third-party agents** (external automation tools such as OpenClaw, Hermes, and Codex), guiding them to operate a running JMeter GUI instance via `jmeter-cli` commands. It is not loaded inside the plugin; it is read by the external agent's skill system.
 
