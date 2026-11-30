@@ -1,5 +1,7 @@
 # Agent 工具
 
+> 英文版：[agent-tools_en.md](./agent-tools_en.md)。
+
 本页列出 Gitee Ai - JMeter Agent 内置的全部 Agent 工具。基础使用见 [README 快速开始](../README.md#快速开始)。
 
 除子代理工具（默认关闭）外，以下工具在默认配置下均注册启用；各分组可分别通过配置开关关闭（见[配置参考](configuration.md#工具配置)）。
@@ -29,6 +31,7 @@
 |--------|------|
 | `parse_jmx_file` | 解析外部 JMX 脚本文件（返回组件树，或按条件过滤查询元素） |
 | `open_jmx_file` | 在当前 GUI 中打开外部 JMX 文件（默认替换当前计划，可合并加载） |
+| `save_test_plan` | 把当前测试计划保存到磁盘（不传 `filePath`：存回关联文件；传 `filePath`：另存并改关联；覆盖已有文件需 `overwrite: true`）。仅在用户要求保存时调用 |
 | `get_script_info` | 获取当前脚本与运行环境信息（脚本路径、保存状态、JMeter/JDK 版本、JMETER_HOME） |
 | `get_log_panel_content` | 按行范围读取 JMeter LoggerPanel 日志面板内容 |
 
@@ -90,4 +93,4 @@
 | `get_recording_status` | 查询会话状态与请求/UI 事件计数、数据目录 |
 | `import_recording` | 把已有录制场次确定性转换为独立骨架 .jmx（「稍后导入」入口，goal 回合可用） |
 
-增强套路（业务分组、`${var}` 关联提取、参数化、断言）见技能参考 `skills/jmeter/references/recording-workflow.md`。
+增强套路（业务分组、`${var}` 关联提取、参数化、断言）见技能参考 [录制增强指南](../src/main/jmeter-agent/skills/jmeter/references/recording-workflow.md)。

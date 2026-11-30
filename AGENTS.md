@@ -127,22 +127,22 @@ mvn clean package -DskipTests
 - **BuiltinCommands** - 内置命令定义
 - **CommandContext** - 命令执行上下文
 
-#### Goal 自主闭环 (`/goal`，见 `openspec/specs/goal-autonomous-loop/` 与 `test-plan-verification/`)
+#### Goal 自主闭环 (`/goal`，见 `openspec/specs/goal-autonomous-loop/` 与 `openspec/specs/test-plan-verification/`)
 `/goal <需求>` 触发的目标驱动脚本开发闭环（完整移植 Nanobot /goal 骨架 + 本插件特有的确定性验证层）：
 - **命令层**：`/goal` 必须内联需求（无参 usage、busy 拒绝先 Stop）；命令只打 goal 标记（`CommandContext` 附件）+ 返回 null 放行进普通回合，`AgentRunSpec.goalRequested` 透传 = goal 变更权限
 - **状态**：`GoalState`（active/paused/completed/cancelled/blocked 状态机 + smokeAttempts/continuationRounds/验证证据）持久于 session jsonl 头行 `metadata.goal_state`——`/new` 清消息不清 goal（active 与 paused 均存活），且重置后活跃 goal 以翻转后新代数自动重新点火续跑（新租约，垂死回合旧代数切片照旧被栅栏丢弃；关闭整合清空腿 archive=false 豁免不重火）、终结仅经 update_goal（含必填 recap）。goal 引擎路径取会话经 `goalSession` 重载（invalidate 摘缓存后裸 get 恒 null，曾致 /new 后 ▶ 静默失灵）。**paused 为非终态**：用户 Stop 打断 goal active 回合 → 回合终态自动收敛 PAUSED（auto-converge，静默取消不触发）；GUI ⏸/▶ 直写迁移（`AgentLoop.pauseActiveGoal/resumePausedGoal`，不经模型，⏸ 收敛经 commonPool 即时落盘不等垂死回合收尾——中止是协作式的、在跑 LLM/工具批须跑完；恢复投放续跑片、预算续算）；PAUSED 阻断续跑调度（`isActive()` 严格语义）并注入宿主暂停指令（禁止本轮自发推进——纯静默抑制敌不过会话历史势能）、期间 create_goal 拒绝并提示；验证证据与冒烟计数在 active/paused 均记账（`isOngoing()`），终态停账。goal 状态变更经 `GoalState.store()` 咽喉点广播（`GoalStateEvents`，独立于回合事件流）驱动 GUI（见「Goal 状态 UI」）
-- **工具**：`create_goal`/`update_goal`（tools/goal；权限门 = 仅 /goal 回合可 create/replace，PAUSED 态两者均拒且口径互指 cancel——防 replace 侧门静默丢弃暂停目标；终态为汇点：completed/cancelled 定稿后不可再改写（blocked→complete 例外保留）；complete 需证据：静态 PASS + 最近冒烟零 error，或冒烟 3 轮耗尽；`verification='non_test_plan'` 目标例外——非测试计划型目标（不以测试计划为对象，仍可改脚本/文件等产物）免测试计划证据，按 objective 自证完成，载体以代码侧为准：工具 schema/description + GoalRuntime.statusLines 实时渲染，goal.md 模板只惠及新 workspace）
+- **工具**：`create_goal`/`update_goal`（tools/goal；权限门 = 仅 /goal 回合可 create/replace，PAUSED 态两者均拒且口径互指 cancel——防 replace 侧门静默丢弃暂停目标；终态为汇点：completed/cancelled 定稿后不可再改写（blocked→complete 例外保留）；complete 需证据：静态 PASS + 最近冒烟零 error，或冒烟 3 轮耗尽；`verification='non_test_plan'` 目标例外——非测试计划型目标（不以测试计划为对象，仍可改脚本/文件等产物）免测试计划证据，按 objective 自证完成，载体以代码侧为准：工具 schema/description + GoalRuntime.statusLines 实时渲染，goal.md 模板只惠及新 workspace）；**证据齐全的 complete 由模型自己保存**：goal 工作流指引（`update_goal` description + `GoalRuntime.statusLines` + `goal.md` 模板）明确要求「验证通过后、调用 update_goal(complete) 之前，由模型自己调 `save_test_plan`（无 filePath = 存回关联文件），并在最终答复中转述保存结果」；从未保存的计划 `save_test_plan` 拒绝，指引模型向用户询问保存路径而非猜测。`UpdateGoalTool` 本身不写盘
 - **验证层**：`validate_test_plan` 静态校验（结构/逻辑 lint 两族，结构化 PASS/FAIL；schema 回扫族已移除——不透明序列化产物如监听器 saveConfig 与未收录但合法的属性在导入计划上系统性误报，存量元素参数改由写路径（create/update）的 schema 校验把关；变量定义源与 HTTP Defaults 合并不可静态枚举，故不查未定义 `${var}` 引用与采样器目标——冒烟运行是这两类的仲裁者）+ `run_test mode:"smoke"`（VALIDATE_TG：全 TG 1×1、断言保留定时器剔除、计划不动、阻塞至完成给判定；每次 smoke 计入 goal 预算并回写证据）
 - **护栏**：`GoalRuntime` 提示词/合成消息单一来源（workspace `goal.md` 模板，两态渲染）；防收工 nudge（无工具终答且 goal 活跃 → 注入顶回，连续两次放行）；冒烟上限 → 结构化交回；迭代耗尽 → 跨回合自动续跑（REPUBLISH 回合、不渲染 You 行、每片全额预算）
 - **注入门控**：goal 提示只进本地/CLI 回合，IPC 委派回合不注入；goal PAUSED 期间任何回合不注入（含 /goal 新需求回合——由 create_goal 拒绝门兜底）。注入形态对齐 Nanobot 的指令/数据分离：纪律文本（guidance）进独立 `[Goal Runtime Guidance — host instructions]` 包裹，状态数据（objective/冒烟计数/证据）进标准 Runtime Context metadata 包裹；复合块尾随环境块之后，持久化时随 `_runtime_context` 标记整体剥离
 
-#### Goal 状态 UI (`goal-status-ui`，见 `openspec/changes/goal-status-ui/`)
+#### Goal 状态 UI (`goal-status-ui`，见 `openspec/specs/goal-status-ui/`)
 goal 生命周期的 GUI 呈现与处置（回合事件流之外的独立通道——`GoalStateEvents` 静态广播，监听者契约对齐 TurnSubscriber：线程不保证/不取锁/O(μs)/恰一次 invokeLater）：
 - **GoalStrip**（gui）- 输入卡 goal 状态条：**全宽色带贴输入卡顶**（卡壳 NORTH、藏在输入区内边距之外；状态色淡染铺满组件宽，圆角外形由 RoundedBorderPanel 的 paintChildren 裁剪统一负责、不自绘圆角描边，底部状态色发丝线锚定分界——消除「圆角芯片内嵌白底」的盒中盒割裂感）+ 五态着色（ACTIVE=info/BLOCKED=warning 琥珀常驻/PAUSED=灰/终态 ✓✕）+ ⏸/▶ 互斥操作钮（GUI 直写引擎入口、24px 方形命中区）+ chevron 卡内内联展开完整目标（markdown、面板高 ~40% clamp、**展开体仅渲染 objective**——uiSummary 已在 header 常驻，正文重复会以两种字号呈现同一段文字；header 与正文同用 body 字号，收起态行高 GOAL_STRIP_HEIGHT=28）；◎ 图标呼吸仅 ACTIVE（与光晕同节奏、停表保留相位帧，PAUSED/BLOCKED/终态/面板隐藏静态，恢复可见续跑——面板 SHOWING_CHANGED 桥接 setHostShowing）；终态链 HOLD 1.5s→FADING 200ms 渐隐（保持占位高度）→收起（hold 表 fire 后须显式 stop——Swing Timer 默认 repeats=true，漏停即永久复燃）；复活快照取消终态计时。更新纪律：高频（冒烟/续跑计数）repaint-only 去重，仅出现/消失/展开/收起是 revalidate 边界
 - **GoalGlowPainter + GoalGlowAnimator** - 输入卡外围光环绘制器 + 光晕动画器。绘制器是**零布局**方案：光环由面板 `paintComponent`（子组件之前）画进输入卡外侧的既有静区（页边距 6 + 输入坞上方空隙 8），环带外延 ≤5.5px 恰好放得下，点亮/熄灭**不改任何布局尺寸**（早期壳层动态留边方案在固定像素宽度的分栏下拿不到新像素，多出的边距从卡片身上扣——光晕一点亮输入卡缩小 20px，已废弃；面板持有 `inputCard` 字段换算卡片矩形，`repaintGlowBand` 对外扩 8px 的光晕带做区域 repaint，熄灭沿复用同一卡片矩形清残影）。动画器：ACTIVE「涟漪 + 扫掠」双动画（三圈递减环各圈相位错开成涟漪，80ms 帧、alpha [0.28,0.60]，叠加绕边 6°/帧 ≈ 4.8s 一圈的 LinearGradientPaint 扫掠高亮头亮尾隐）；BLOCKED 静态琥珀环 Timer 停；PAUSED/终态熄灭；面板 SHOWING_CHANGED 暂停/恢复防后台空转
 - **面板接线**（AiChatPanel）- 先订阅后 hydrate（缓存 `lastKnown` 优先、磁盘腿兜底；终态历史不回放）；`/new` 代数翻转不清状态条（goal 跨会话存活锚）；`lastGoalSnapshot` 暂存 + 构造末尾 EDT 冲刷，防「订阅先于 UI 字段就位」窗口丢事件
 
-#### 浏览器录制 (`recorder`，见 `openspec/changes/browser-recording/` 与 `docs/browser-recording.md`)
+#### 浏览器录制 (`recorder`，见 `openspec/specs/browser-recording/` 与 `documents/browser-recording.md`)
 CDP 直连 Chrome 的浏览器录制能力（无代理/无 MITM 证书）：两阶段状态机 IDLE→ARMED（预备态零采集）→RECORDING→收官；注入脚本、UI 事件监听与控制 binding 运行在 **CDP 隔离世界**（页面主世界不可见不可调，防伪造）；录制期 Set-Cookie 取自 `Network.responseReceivedExtraInfo`（`responseReceived.headers` 被 Chrome 裁剪）；cookie 三源（基线 ∪ Set-Cookie ∪ 停止刷新）按 domain+path+name 合并。核心类：
 - **RecorderEngine** - 状态机/双通道收官/single-flight 幂等/宽限补拉/JVM 退出钩子/cookie 三源
 - **RecorderConfig / RecorderRuntime / RecorderParams / RecordingStore / EventFilter / RecorderScripts** - 配置（`jmeter.ai.recorder.*`）/进程单会话持有/参数记忆/`rec_{yyyyMMdd-HHmmss}-{instanceId}` jsonl 落盘/过滤与字节截断/注入脚本
@@ -168,7 +168,7 @@ CDP 直连 Chrome 的浏览器录制能力（无代理/无 MITM 证书）：两�
 #### 回合计划快照 (`agent.snapshot`)
 - **TurnPlanSnapshotService** - 回合级测试计划快照：回合起点（`AgentRunner.run` 入口、先于任何工具）在 EDT 克隆计划树为内存基线并异步序列化；回合终态（`run()` 收尾 finally——完成/Stop/异常/重置四路全覆盖）在 runner 线程同步采样终点克隆后，把**序列化/比对/条件落盘**提交给专用单线程执行器——异步任务体不依赖 EDT（标准退出路径 System.exit 期间 EDT 不泵事件，EDT 依赖任务在关闭冲刷窗口内结构性无法完成），树变化才把**起点基线**原子写盘（临时文件+ATOMIC_MOVE）到 workspace `autosave/`。两端克隆均「清中断位执行、结束回置」：迟到中断/Stop 残留中断不击穿克隆且 `isAborted` 语义不变。参与门 = `AgentRunSpec.turnId` 非空（子代理/直构测试/纯命令回合不参与，缺席即旁路不落盘）；全链路 best-effort 记日志不影响回合；不修改计划文件关联与 IPC 注册；JVM 关闭时有界冲刷（~2s，挂 SelectionInitCommand 的 shutdown hook）
 - **SnapshotTreeCapture** - EDT 上「getTestPlan → 节点键换 TestElement → TreeCloner 深克隆」取脱离副本（与 JMeter Save/Start 同源管线），序列化前**只在克隆副本上**按类型（instanceof）剥 `AgentResultCollector`（绝不摘活树）
-- **SnapshotNames** - 快照文件名唯一来源：回合快照 `{yyyyMMddHHmmssSSS}-{instanceId}-{turnId}-{origin}-{计划文件名}.jmx`（紧凑定宽时间戳字典序=时间序、跨实例隔离、计划文件名段=起点关联文件基名去扩展/未保存占位 unsaved；turnId 为进程内簿记，聊天转录不显示，挑文件靠时间序）；run_test autosave 沿用 `{agent-run|goal-smoke}-{instanceId}-{ts}.jmx`（双实例共享 workspace 目录不撞名）。可发现性只走技能文档（`skills/jmeter/references/plan-snapshots.md`：最新=撤销最近改树回合、第k新=回退k回合，恢复后须 Save As 另存勿 Ctrl+S 写回），恢复 = `open_jmx_file` 手动打开，无专用工具；无清理机制（接受累积）、无配置开关
+- **SnapshotNames** - 快照文件名唯一来源：回合快照 `{yyyyMMddHHmmssSSS}-{instanceId}-{turnId}-{origin}-{计划文件名}.jmx`（紧凑定宽时间戳字典序=时间序、跨实例隔离、计划文件名段=起点关联文件基名去扩展/未保存占位 unsaved；turnId 为进程内簿记，聊天转录不显示，挑文件靠时间序）；run_test autosave 沿用 `{agent-run|goal-smoke}-{instanceId}-{ts}.jmx`（双实例共享 workspace 目录不撞名）。可发现性只走技能文档（`skills/jmeter/references/plan-snapshots.md`：最新=撤销最近改树回合、第k新=回退k回合，恢复后须另存到正式位置——`save_test_plan` 传 `filePath`；无参保存与 Ctrl+S 会覆写快照，故工具侧对关联在 autosave 的无参保存直接拒绝），恢复 = `open_jmx_file` 手动打开，无专用工具；无清理机制（接受累积）、无配置开关
 
 #### 回合对象 (`agent.turn`)
 - **Turn** - 单回合全部生命周期状态的聚合（原散落 AgentLoop 6 张 per-turn map + 3 ThreadLocal + InjectionManager 路由槽的状态收敛为一对象；sessionKey/handle/callback/delegated/abortFlag/completionLatch 构造时定，queue/future/epoch/ownResetEpoch/runnerThread/closed 为保序武装的 volatile 后写字段；含 drain/drainBlocking 注入队列消费）
@@ -188,7 +188,7 @@ CDP 直连 Chrome 的浏览器录制能力（无代理/无 MITM 证书）：两�
 - **ProgressCallbackHookAdapter** - 进度回调适配器
 
 #### Agent 记忆 (`agent/memory`)
-- **MemoryStore** - Agent 记忆存储（MEMORY.md 写路径带跨进程写锁 `lockLongTermMemory(aborted)`：`memory.lock` + OS 级 `FileLock` 覆盖 read→LLM→write 全程，双实例并发深度提炼时串行化防 lost-update。等锁为 **abort 感知 `tryLock()` 轮询**（非阻塞式 `lock()`：`distillSync` 路径在 commonPool 载体上 interrupt 不可达；内联整合线程虽可被 interrupt 命中，但阻塞式 `channel.lock()` 被 interrupt 会抛 `ClosedByInterruptException` 关闭通道；统一以 abort flag 为取消事实来源），每轮查 abort 谓词，被中止/中断返回 `null` = 未执行、不降级写盘；仅真实 IO 故障才 best-effort 降级无锁。`distillSync` 超时先置共享 flag 再 cancel。`MemoryConsolidator` 与 `save_memory` 工具共用）
+- **MemoryStore** - Agent 记忆存储（MEMORY.md 写路径带跨进程写锁 `lockLongTermMemory(aborted)`：`memory.lock` + OS 级 `FileLock` **只覆盖读-验证-写**（乐观并发：LLM 提炼调用在锁外，锁持有≈文件 IO 毫秒级；写前锁内重读验证快照新鲜，过期带最新快照重试≤2 次，耗尽退化为持锁完整流程兜底——对端实例在跑回合的内联整合不再被本实例关闭提炼卡住分钟级）。等锁为 **abort 感知 `tryLock()` 轮询**（非阻塞式 `lock()`：`distillSync` 路径在 commonPool 载体上 interrupt 不可达；内联整合线程虽可被 interrupt 命中，但阻塞式 `channel.lock()` 被 interrupt 会抛 `ClosedByInterruptException` 关闭通道；统一以 abort flag 为取消事实来源），每轮查 abort 谓词，被中止/中断返回 `null` = 未执行、不降级写盘；仅真实 IO 故障才 best-effort 降级无锁。`distillSync` 超时先置共享 flag 再 cancel。整合读用**严格读** `readLongTermMemoryStrictly()`——读失败放弃整合，不把空串当快照基线写盘。注意：`save_memory` 是整合器内建的强制 tool-call（`MemoryConsolidator` 自产自销），**不是注册工具**、无独立锁消费方）
 - **MemoryConsolidator** - 跨会话记忆整合
 - **CloseConsolidationCoordinator** - 关闭期记忆整合协调器（静默归档 HISTORY.md 的幂等守卫 + 深度提炼入口，供关闭对话框与 shutdown hook 共用）
 
@@ -222,6 +222,10 @@ CDP 直连 Chrome 的浏览器录制能力（无代理/无 MITM 证书）：两�
 - **QueryElementPropertiesTool** - 按属性查询 JMeter 组件
 - **ToggleJMeterElementTool** - JMeter 组件启用/禁用/切换状态
 
+#### 测试计划落盘 (`tools/jmeter`)
+- **PlanSaver** - 测试计划落盘内核（`save_test_plan` 工具的唯一执行路径）：读关联 → 保护规则（从未保存不猜路径、`filePath` 须绝对路径/`.jmx`/父目录已存在、另存覆盖已有文件须 `overwrite: true`、关联在 workspace `autosave/` 下时无参保存拒绝——防覆写回滚基线）→ EDT 内经 `ActionRouter` 派发 JMeter 自带 Save（与 Ctrl+S 等价：备份/清未保存状态/收集器节点剥离/端口文件 jmxPath 同步一并带上；另存为 = 先 `setTestPlanFile` 再派发，关联为空时 JMeter 会弹文件选择框卡死 EDT）。成功信号 = `Save.class` 一次性后置监听：`ActionRouter` 吞掉 Command 抛出的异常（只弹错误框），后置监听仅在 `doAction` 正常返回后触发——未置位即写盘失败，不以「已派发」当成功
+- **SaveTestPlanTool** - `save_test_plan`：`filePath` 可选（不传 = 存回关联文件，传 = 另存并改关联；传了一律按另存处理，目标已存在就要 `overwrite`），返回 `{filePath, fileName, mode, bytes}`；调用纪律「仅用户明确要求时调用」由工具描述承载，goal/委派回合不设运行期硬阻断
+
 #### JMeter 测试执行工具 (`tools/jmeter/execution`)
 - **RunTestTool** - 运行 JMeter 测试
 - **GetTestStatusTool** - 获取测试执行状态
@@ -232,7 +236,7 @@ CDP 直连 Chrome 的浏览器录制能力（无代理/无 MITM 证书）：两�
 - **SchemaBasedPropertyHandler** - 基于 schema 将参数应用到 JMeter 元素；含非标量覆盖护栏——未知属性兜底分支预扫描（fail-fast），拒绝以标量覆盖既有结构化属性（Collection/Map/TestElement/ObjectProperty，任一命中整批拒绝不改写），违规经工具层转教学式错误（指明属性名/结构化类别；指引按 schema 有无分支——无 schema 明示不可经工具设置并指引 GUI 手工编辑、有 schema 指引核对属性名，均不建议结构化重试），create/update/batch_update 共用同一路径全量生效
 
 #### JMeter 工具类 (`tools/jmeter/utils`)
-- **JMeterTreeUtils** - JMeter 树操作工具
+- **JMeterTreeUtils** - JMeter 树操作工具；`buildPropertiesData` 是 `get_test_plan_tree` / `find_element` / `get_selected_element` / `open_jmx_file` / `query_element_properties` 的属性输出唯一出口（标量一律字符串，嵌套测试元素与集合为映射/列表）。监听器 `saveConfig`（`ObjectProperty` 持有的 `SampleSaveConfiguration`，本身无 `toString()`、兜底会输出「类名@内容哈希」）展开为布尔映射：键集与键序同监听器 schema 的 `saveConfig` 定义，读出结构可原样作为写入入参（写侧是整对象替换，未提供的键回落 JMeter 缺省，故须带全量键写回）；schema 增删键须同步 `toSaveConfigMap`，守卫测试 `JMeterTreeUtilsTest` 按有序键列表逐份比对三份监听器 schema。`parse_jmx_file` 走独立 DOM 解析器（`JmxFileParser` 不识别 `objProp`），不输出 `saveConfig`。见 `openspec/specs/property-output-shape/`
 
 #### 文件系统工具 (`tools/filesystem`)
 - **AbstractFsTool** - 文件系统工具基类
@@ -281,7 +285,7 @@ CDP 直连 Chrome 的浏览器录制能力（无代理/无 MITM 证书）：两�
 
 ### 多实例协调与会话隔离
 
-同时打开多个 JMeter 实例时，本插件保证：每个实例用独立的会话文件（互不串扰上下文），关闭时自动归档记忆，且实例间可互相发现并委派任务（共享 IPC 通道）。详见 `openspec/changes/multi-instance-session-ipc/`。
+同时打开多个 JMeter 实例时，本插件保证：每个实例用独立的会话文件（互不串扰上下文），关闭时自动归档记忆，且实例间可互相发现并委派任务（共享 IPC 通道）。详见 `openspec/specs/instance-coordination/` 与 `openspec/specs/per-instance-session/`。
 
 #### 实例上下文 (`org.gitee.jmeter.ai.instance`)
 - **InstanceContext** - 进程单例，持有本次启动的 `instanceId`（`{pid}-{startedAtMs}`），是每实例会话键、注册表锚点与委派寻址的唯一来源（`currentSessionKey()` 受 `agent.session.per-instance` 门控，false 回退全局 legacy 键）
@@ -340,7 +344,7 @@ CDP 直连 Chrome 的浏览器录制能力（无代理/无 MITM 证书）：两�
   - 枚举值限制（`enum`）
   - 数值范围（`min`/`max`）
   - 正则表达式模式（`pattern`）
-  - 类型驱动的 `${...}` 变量引用（数值类型 Integer/Long/Float/Double/Number 接受 `${...}` 引用字符串、Boolean/枚举拒绝；无需字段级开关——JMeter 引擎在运行前统一把整棵树的 `${...}` 编译为 FunctionProperty 再求值，对所有组件的数值属性一致适用）
+  - 类型驱动的 `${...}` 变量引用（数值类型 Integer/Long/Float/Double/Number 接受引用字符串；Boolean/枚举/Object/Array 拒绝；无需字段级开关）。注意这是**插件策略而非 JMeter 引擎限制**：JMeter 5.6.3 的 PreCompiler/ValueReplacer 把 `stringProp` 里的 `${...}` 编译为 FunctionProperty，之后 `getIntValue()`/`getDoubleValue()`/`getBooleanValue()` 都解析已求值字符串，因此引擎对 Boolean 与数值一视同仁；真正约束只是载体必须是 `stringProp`（`boolProp` 静默变 false、`intProp` 会导致 .jmx 打不开）。插件对 Boolean 保持严格，是因未定义变量会静默读作 false、`getBooleanValue()` 只认字面 `true`、且 GUI 的表达式入口是隐藏的右键菜单（`JBooleanPropertyEditor`，5.6 起 EXPERIMENTAL）
   - 嵌套属性（`properties`）和集合项属性（`itemProperties`）
 
 **部署位置：** 构建时复制到 `{JMETER_HOME}/bin/jmeter-agent/skills/jmeter/references/`
@@ -422,7 +426,7 @@ Agent 的技能通过文件系统组织，每个技能包含一个 `SKILL.md` �
 
 | 依赖 | 版本 | 用途 |
 |------|------|------|
-| anthropic-java | 2.18.0 | Anthropic Claude SDK |
+| anthropic-java | 2.53.0 | Anthropic Claude SDK |
 | openai-java | 4.43.0 | OpenAI GPT SDK（ReasoningEffort 自 4.42.0 起含 MAX） |
 | langsmith-java | 0.1.0-alpha.24 | LangSmith 链路追踪 |
 | ApacheJMeter_core | 5.6.3 | JMeter 核心 |
@@ -439,27 +443,29 @@ Agent 的技能通过文件系统组织，每个技能包含一个 `SKILL.md` �
 - `jmeter.ai.temperature` - 响应创造力 (0.0-1.0)
 - `jmeter.ai.max.history.size` - 对话历史限制
 
-**多实例会话与协调（会话隔离、关闭整合与 IPC 均默认开启）：** 每个实例用独立会话文件（`sessions/{instanceId}.jsonl`），关闭时把未整合消息归档进共享 HISTORY.md（可选深度提炼写 MEMORY.md 供他实例系统提示可见），并通过 IPC 让实例间互相发现打开的 jmx 并委派任务。关闭记忆整合与跨实例协作无独立开关（整合始终开启，协作随 IPC 开关），详见 `openspec/changes/multi-instance-session-ipc/`。
+**多实例会话与协调（会话隔离、关闭整合与 IPC 均默认开启）：** 每个实例用独立会话文件（`sessions/{instanceId}.jsonl`），关闭时把未整合消息归档进共享 HISTORY.md（可选深度提炼写 MEMORY.md 供他实例系统提示可见），并通过 IPC 让实例间互相发现打开的 jmx 并委派任务。关闭记忆整合与跨实例协作无独立开关（整合始终开启，协作随 IPC 开关），详见 `openspec/specs/instance-coordination/` 与 `openspec/specs/per-instance-session/`。
 
 - `agent.session.per-instance` - 每实例独立会话文件（默认 `true`；false 回退全局 `jmeter-ai-chat` 键）
-- `agent.memory.consolidate-on-exit.timeout.ms` - 关闭整合"深度提炼"有界超时毫秒（默认 `120000`）
+- `agent.memory.consolidate-on-exit.timeout.ms` - 关闭整合"深度提炼"有界超时毫秒（默认 `300000`）
+- `agent.tools.timeout.ms` - 工具执行默认超时毫秒（默认 `30000`；仅并行批只读工具的 `orTimeout` 兜底，超时后 best-effort 中断泄漏工作）
+- `agent.tools.edt.wait.timeout.ms` - 等待 EDT 执行树操作的上限毫秒（默认 `120000`、下限钳 1000；单次等待口径。超时只放弃调用方等待，EDT 任务不撤回仍会执行——结局未知，契约文案引导 `get_test_plan_tree` 复查）
 - `agent.session.reap.ttl.days` - 启动期回收孤立会话文件的存活 TTL 天数（默认 `7`）
 - `jmeter.ai.ipc.enabled` - 内嵌 IPC HTTP 服务开关（默认 `true`，仅 loopback + token 鉴权；**多实例协作依赖此开关**）
 - `jmeter.ai.ipc.bind` / `jmeter.ai.ipc.port` / `jmeter.ai.ipc.token` - 绑定地址（仅 loopback）/端口（0 自动分配）/鉴权 token（空则随机生成）
-- `jmeter.ai.ipc.agent.timeout.ms` - `/agent` 路由同步等待超时毫秒（默认 `120000`）
+- `jmeter.ai.ipc.agent.timeout.ms` - `/agent` 路由同步等待超时毫秒（默认 `300000`）
 
-**异步子代理（SubAgent，默认关闭）：** 主代理通过 `spawn` 工具把只读分析任务委派给后台子代理（隔离的只读工具集 + 临时会话，不污染主会话），结果回合内回注。详见 `openspec/changes/add-async-subagent/`。
+**异步子代理（SubAgent，默认关闭）：** 主代理通过 `spawn` 工具把只读分析任务委派给后台子代理（隔离的只读工具集 + 临时会话，不污染主会话），结果回合内回注。详见 `openspec/specs/async-subagent/`。
 
 - `agent.subagent.enabled` - 总开关（默认 `false`；关闭时不注册 `spawn`/`subagent_status`）
 - `agent.subagent.max.concurrent` - 每主会话并发子代理上限（默认 `1`）
 - `agent.subagent.max.iterations` - 单次子代理工具迭代上限（默认 `50`）
-- `agent.subagent.drain.timeout.seconds` - 主回合等待子代理结果的阻塞时长秒数（默认 `120`，硬上限 `300`）
+- `agent.subagent.drain.timeout.seconds` - 主回合等待子代理结果的阻塞时长秒数（默认 `180`，硬上限 `300`）
 - `agent.subagent.status.retention.seconds` - 完成态状态可查询保留 TTL 秒数（默认 `60`；晚到/未投递结果保留此窗口后被回收；0 = 不按时长回收）
 - `agent.subagent.status.max.completed` - 每会话保留的完成态状态上限（默认 `10`；超出按最旧淘汰；0 = 不按数量淘汰）
 
 完整可配置项见 `jmeter-ai-sample.properties`。
 
-**GUI 运行结果采集（默认开启）：** 一个全局 JMeter `Start.class` 预监听器在用户点击 GUI Run 按钮（或 Run Thread Group）发起的本地运行前注入结果收集器，使 `get_test_status` / `get_test_results` 对用户发起的运行也返回实时数据（并在 `get_test_status` 显示运行来源 USER/AGENT）。`run_test` 的采集不受影响、开关关闭时仍工作；`Save.class` 预监听器始终剥离收集器节点以防泄漏进 `.jmx`。详见 `openspec/changes/capture-gui-run-results/`。
+**GUI 运行结果采集（默认开启）：** 一个全局 JMeter `Start.class` 预监听器在用户点击 GUI Run 按钮（或 Run Thread Group）发起的本地运行前注入结果收集器，使 `get_test_status` / `get_test_results` 对用户发起的运行也返回实时数据（并在 `get_test_status` 显示运行来源 USER/AGENT）。`run_test` 的采集不受影响、开关关闭时仍工作；`Save.class` 预监听器始终剥离收集器节点以防泄漏进 `.jmx`。详见 `openspec/specs/run-result-capture/`。
 
 - `agent.runcapture.enabled` - 仅门控 `Start.class` 预监听器注册（默认 `true`）；关闭时 GUI 运行不采集，但 `run_test` 仍采集
 
@@ -468,7 +474,7 @@ Agent 的技能通过文件系统组织，每个技能包含一个 `SKILL.md` �
 - `agent.goal.max.continuations` - 单个 goal 的跨回合自动续跑次数上限（默认 `5`；以 goal 为单位，replace 重置；Nanobot 硬编码 12 不可配，此处参数化为有意偏离）
 - `agent.goal.smoke.limit` - 单个 goal 的冒烟修复轮次上限（默认 `3`；`run_test` smoke 尝试按 goal 累计，耗尽后 complete 免证据但 recap 须含遗留风险）
 
-**浏览器录制（`jmeter.ai.recorder.*`，见 `openspec/changes/browser-recording/`）：** 默认开启；Chrome 专用（Edge 不支持）。
+**浏览器录制（`jmeter.ai.recorder.*`，见 `openspec/specs/browser-recording/`）：** 默认开启；Chrome 专用（Edge 不支持）。
 
 - `jmeter.ai.recorder.enabled` - 总开关（默认 `true`；关闭时按钮与 5 个工具均不注册）
 - `jmeter.ai.recorder.browser` - 浏览器（默认 `chrome`，或可执行文件绝对路径；attach 模式 cdp.url/scan 配置已随 attach 移除删除）
@@ -478,6 +484,8 @@ Agent 的技能通过文件系统组织，每个技能包含一个 `SKILL.md` �
 - `jmeter.ai.recorder.start.url` / `jmeter.ai.recorder.include.domains` - 参数窗预填
 
 ## 开发参考
+
+**文档目录约定：** 持续维护、需被仓库内文档引用的资料放 `documents/`；`docs/` 与 `TODO/` 是 `.gitignore` 排除的本地工作区，仅用于评审记录、临时分析与设计草稿，README、公开指南及现行架构说明不得链接到其中。`openspec/changes/archive/` 是历史快照，保留当时的文件路径引用，不回填改写。
 
 **JMeter 源码路径：**
 ```
@@ -513,6 +521,25 @@ D:\WorkHome\git\github\jmeter-5.6.3
 - 工具注册通过 JMeterToolRegistry 统一管理
 - 聊天输入框支持 Shift+Enter 换行；输入区为统一圆角输入卡（上下文条在输入框上方、模型/按钮行在卡内下方），固定高度、无可拖拽分割条
 - 支持 reasoningContent 结构化思考内容展示
+
+## 外部 Skill 同步约定（`skills/jmeter-cli/`）
+
+`skills/jmeter-cli/` 是发给**外部 Agent**（Claude Code / Codex / OpenClaw / Hermes）的 skill 包。这些 Agent 没有插件内的工具，只能读这 5 个 md 文件并调用 `jmeter-cli` 命令，所以它是外部世界理解本插件的**唯一来源**。文档一旦与代码漂移，外部 Agent 会照着过时说明构造命令，产出错误计划且不报错。
+
+改动以下任一处后，**必须同步检查 `skills/jmeter-cli/`**：
+
+| 改了什么 | 要同步的位置 |
+|---|---|
+| 工具类 `agent/tools/**` 的名称/参数/输出/必填项/校验 | `references/cli-reference.md` 对应命令段、`references/property-recipes.md` |
+| 内置 Skill 的组件 schema（属性名/类型/必填/枚举） | `references/property-recipes.md`、`references/element-types.md` |
+| `JmeterCli.java` 的命令/旗标/默认值/退出码/输出形态 | `SKILL.md` + `references/cli-reference.md` |
+| `IpcServer.ALLOWED_TOOLS` 白名单 | `references/cli-reference.md` 的 Allowed Raw Tools、`SKILL.md` 的 Failure handling |
+| 影响外部可见行为的配置默认值 | `SKILL.md` 的 Limits / Safety rules |
+| 新增 CLI 命令或旗标 | `references/cli-reference.md` + `SKILL.md` 的 Command choice |
+
+**守门**：`mvn test -Dtest=JmeterCliSkillPackageTest`。它钉定了「文档提到的命令/旗标在 CLI 中真实存在」「属性名与 schema 一致」「类型规则不做虚假承诺」「关键警告在位」等不变量。测试红了说明文档漂移，**改文档而不是改测试**（除非测试本身过时）。
+
+---
 
 ## 添加新 JMeter 组件 Checklist
 
@@ -551,5 +578,6 @@ D:\WorkHome\git\github\jmeter-5.6.3
 | 追加 | 组件索引表 | `skills/jmeter/SKILL.md` |
 | 追加 | 类映射 | `JMeterElementManager.java` → `ELEMENT_CLASS_MAP` |
 | 追加 | 默认名称 | `JMeterElementManager.java` → `getDefaultNameForElement` |
+| 按需 | 外部 skill 类型表（若属高频类型） | `skills/jmeter-cli/references/element-types.md` |
 
-前三步是 AI Agent 运行时所需的（技能文档和 schema 校验），后两步是插件代码层识别和创建组件所必需的。
+前三步是 AI Agent 运行时所需的（技能文档和 schema 校验），中两步是插件代码层识别和创建组件所必需的，最后一步保证外部 Agent 也能发现这个新类型（见上文「外部 Skill 同步约定」）。

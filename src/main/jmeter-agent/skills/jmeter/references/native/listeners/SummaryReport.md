@@ -103,3 +103,4 @@ create_jmeter_element with:
 - Times are in milliseconds
 - The throughput is calculated from the sampler target point of view
 - Two identical samplers with different names will have half the throughput of two samplers with the same name
+- **Reading and updating `saveConfig`**: the read tools (`get_test_plan_tree`, `get_selected_element`, `find_element`, `query_element_properties`, and `open_jmx_file` with `includeProperties` enabled) return `saveConfig` as an object of booleans keyed by the property names above. On create or update, `saveConfig` is replaced as a whole: keys you leave out fall back to JMeter's defaults, not to the listener's current values. Read the full object first, change the keys you need, then write it back complete.

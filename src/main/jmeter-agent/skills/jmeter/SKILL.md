@@ -31,17 +31,42 @@ This project uses **JMeter API** to create, edit, update, optimize, and delete t
   - `query_element_properties` — Query elements by property name/value with `elementType` filter and match modes (`exact`, `contains`); optional `parentId` scopes the query to a subtree (inclusive)
   - `parse_jmx_file` — Parse an external JMX script file, returning full tree or filtered/query results without loading it into JMeter GUI
   - `open_jmx_file` — Load an external JMX script into the JMeter GUI as the live test plan (replaces the current plan; `merge=true` merges into it); returns the loaded tree in the same format as `get_test_plan_tree`
+  - `save_test_plan` — Save the live test plan to disk via JMeter's own Save action (Ctrl+S equivalent). No `filePath`: write back to the associated `.jmx`; with `filePath` (absolute path ending in `.jmx`, parent directory must exist): Save As, re-associating the plan with that path (`overwrite: true` needed if the file already exists). Call it only when the user asks to save
   - `get_log_panel_content` — Read JMeter LoggerPanel log content by line range (default tail mode). Line numbers match the "Selected: Log Panel / line=N" context, so use it to fetch surrounding log content when the user selects a row for troubleshooting
 - **Test Execution Tools:**
   - `run_test` — Start, stop, or shutdown test execution (supports `ignore_timers` and startup JMeter `properties`)
   - `get_test_status` — Get real-time test execution status (running state, thread progress, elapsed time, sample counts)
-  - `get_test_results` — Get test results with summary statistics and optional sample details
+  - `get_test_results` — Get test results with summary statistics (incl. P50/P90/P95/P99 response-time percentiles, overall and per sampler) and optional sample details
 - **Cross-Instance Coordination Tools** (available when `jmeter.ai.ipc.enabled=true`, default on):
   - `list_instances` — List live JMeter AI instances on this machine with `instanceId`, pid, port, currently open `.jmx`, and start time; your own instance is marked `(self)`
   - `delegate_to_instance` — Delegate a task to the peer instance holding a given `.jmx` (or a specific `instanceId` from `list_instances`) and block for its agent's reply; the peer sees only the `task` text, so make it self-contained
 - Properties use JMeter property names (e.g., `HTTPSampler.domain`, `ThreadGroup.num_threads`)
 - `run_test.properties` are global JMeter properties; read them with `${__P(name)}` or `props.get("name")`
 - **Parent-child compatibility is automatically validated** — the tool checks if elements can be added together
+
+## Value types for `properties`
+
+Schema-driven, with automatic normalization of literal strings. Prefer the canonical JSON
+literal in every example; the quoted equivalent is accepted and converted for you.
+
+| Declared type | Canonical | Also accepted | Rejected |
+|---|---|---|---|
+| Boolean | `true` / `false` | `"true"` / `"false"` | `${flag}`, `1`, `"yes"` |
+| Integer / Long | `50` | `"50"` | `"abc"`, `1.5` |
+| Double / Float | `800.0` (decimal point required) | `"800.0"` | `800` (bare integer), `"abc"` |
+| String | `"value"` | — | a bare number or boolean |
+| Enum | one literal from the schema | — | anything else |
+
+`${...}` variable references are accepted **only** on numeric fields (Integer / Long / Float /
+Double / Number) — this is a **plugin policy**, not a JMeter limitation. JMeter's engine also
+resolves `${...}` on boolean fields when the value is stored as a `stringProp`, but the plugin
+deliberately requires a boolean literal here: an unresolved variable silently reads as `false`,
+and `getBooleanValue()` only accepts the literal `true`. Never put `${...}` inside a `boolProp`
+or `intProp` — the former silently becomes false, the latter makes the `.jmx` unopenable.
+String-typed numeric fields exist (e.g. `ConstantTimer.delay`,
+`JSONPostProcessor.match_numbers`) — those still need a quoted string. When a value has the
+wrong shape, the validation error names the expected type, the value received, and a worked
+`{"property": value}` example.
 
 ## Workflow
 
