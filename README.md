@@ -1,36 +1,54 @@
-# Gitee Ai - JMeter Agent
+<div align="center">
 
-[English](README_en.md) | 中文
+<img src="images/gitee-ai-feather.png" width="170" alt="Gitee Ai · JMeter Agent"/>
 
-Gitee Ai 是一个 JMeter AI 助手插件：用自然语言描述需求，AI 直接在你的测试计划树上创建、修改、运行和排查测试计划。
+# Gitee Ai · JMeter Agent
+
+**一支写给 JMeter 的 AI 羽毛笔 —— 用自然语言创建、修改、运行、排查测试计划**
+
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Apache JMeter](https://img.shields.io/badge/Apache%20JMeter-5.6.3-CA2D33?logo=apachejmeter&logoColor=white)](https://jmeter.apache.org)
+[![JDK](https://img.shields.io/badge/JDK-17%2B-007396?logo=openjdk&logoColor=white)](https://adoptium.net)
+[![AI Providers](https://img.shields.io/badge/AI%20Providers-8-9B5CFF)](#-快速开始)
+
+[English](README_en.md) | 简体中文
+
+<br>
 
 ![Gitee Ai](./images/JMeter-Agent-Demo.gif)
 
-## 核心特性
+</div>
 
-- **一句话生成测试计划** — 描述需求（如「10 个线程对某接口发 GET 请求并校验响应码」），AI 直接在测试树上创建线程组、采样器、断言、定时器，无需手填表单
-- **直接操作测试计划树** — 元素增删改、移动、复制、批量启停，改动即时可见；也可以让 AI 分析现有计划、排查问题
-- **参数自动校验** — 73 个 JMeter 组件的参数 Schema，属性名、类型、取值范围写错立即报错，不用等到运行时
-- **测试运行也交给 AI** — 启动/停止测试、读取实时状态与结果（响应时间、吞吐量、错误率），断言失败信息自动暴露给 AI 排查
-- **8 家模型可选，DeepSeek 开箱即用** — Anthropic Claude、OpenAI、DeepSeek、智谱 GLM、Moonshot Kimi、MiniMax、LangCat，以及本地 Ollama
-- **选中联动** — 聊天面板实时显示你在 JMeter 里选中的元素，一键注入到 AI 上下文
-- **跨会话记忆** — 记住你的偏好与历史操作，关闭 JMeter 时自动归档
-- **安全护栏** — 文件访问白名单、SSRF 防护、危险命令拦截
+Gitee Ai 是一个 JMeter AI 助手插件：用自然语言描述需求，AI 直接在你的测试计划树上创建、修改、运行和排查测试计划。
 
-## 快速开始
+## ✨ 核心特性
+
+- 🗣️ **一句话生成测试计划** — 描述需求（如「10 个线程对某接口发 GET 请求并校验响应码」），AI 直接在测试树上创建线程组、采样器、断言、定时器，无需手填表单
+- 🌳 **直接操作测试计划树** — 元素增删改、移动、复制、批量启停，改动即时可见；也可以让 AI 分析现有计划、排查问题
+- ✅ **参数自动校验** — 73 个 JMeter 组件的参数 Schema，属性名、类型、取值范围写错立即报错，不用等到运行时
+- ▶️ **测试运行也交给 AI** — 启动/停止测试、读取实时状态与结果（响应时间、吞吐量、错误率），断言失败信息自动暴露给 AI 排查
+- 🤖 **8 家模型可选，DeepSeek 开箱即用** — Anthropic Claude、OpenAI、DeepSeek、智谱 GLM、Moonshot Kimi、MiniMax、LangCat，以及本地 Ollama
+- 🔗 **选中联动** — 聊天面板实时显示你在 JMeter 里选中的元素，一键注入到 AI 上下文
+- 💾 **跨会话记忆** — 记住你的偏好与历史操作，关闭 JMeter 时自动归档
+- 🔒 **安全护栏** — 文件访问白名单、SSRF 防护、危险命令拦截
+
+> ⚡ **想让 AI 自己跑完整个目标？** 输入 `/goal <需求>`，AI 进入自主闭环：改脚本 → 静态校验 → 冒烟运行 → 读结果 → 修复迭代，直到目标达成或预算耗尽。
+
+
+## 🚀 快速开始
 
 适用于 **JMeter 5.6.3 + JDK 17 或更高版本**。
 
 ### 1. 下载
 
-到 [Releases](https://github.com/azhengzz/JMeter-Agent/releases) 页下载最新版本的两个附件：
+到 [Releases](https://github.com/azhengzz/JMeter-Agent/releases) 页下载最新版本的三个附件：
 
 - `jmeter-agent-x.y.z.jar` — 插件本体
 - `jmeter-agent.zip` — 技能与模板文件
 
 ### 2. 安装
 
-- 把 jar 放入 `<jmeter安装目录>/lib/ext/`
+- 把 jar 放入 `<jmeter安装目录>/lib/ext/`，并删除该目录下旧版本的 `jmeter-agent-*.jar`
 - 把 zip 解压后的**全部内容**复制到 `<jmeter安装目录>/bin/jmeter-agent/`
 
 ### 3. 配置
@@ -74,14 +92,14 @@ jmeter.ai.default.provider=anthropic
 
 > 想从源码构建？设置 `JMETER_HOME` 环境变量后执行 `mvn clean install`。
 
-## 卡住了？
+## 💡 卡住了？
 
 - **改了配置没生效** — `user.properties` 只在启动时读取，重启 JMeter。
 - **怎么换模型** — 配置对应提供者的 key 并设置 `jmeter.ai.default.provider`（见上方第 3 步示例）；运行中也可在面板下方的模型选择器直接切换。
 - **不想花 API 费用** — 用 [Ollama](https://ollama.com) 跑本地模型，无需 API Key：设 `jmeter.ai.default.provider=ollama` 即可（默认端点 `http://localhost:11434/v1`）。
 - **Alt+V 没反应 / 找不到 AI 菜单** — 检查 jar 是否在 `lib/ext/`、zip 内容是否解压到了 `bin/jmeter-agent/`、JMeter 是否已重启。
 
-## 进阶
+## 📚 进阶
 
 | 想做什么 | 去哪 |
 |---------|------|
@@ -91,7 +109,7 @@ jmeter.ai.default.provider=anthropic
 | 了解 Agent Loop 内部架构 | [AGENTS.md](AGENTS.md)「AI Agent 框架」与「关键设计模式」 |
 | 为 Agent 扩充新 JMeter 组件（零 Java 改动） | [SCHEMA-GUIDE.md](documents/SCHEMA-GUIDE.md) |
 
-## 免责声明
+## ⚠️ 免责声明
 
 - **AI 局限性：** AI 可能产生错误信息，请在生产环境中验证所有建议
 - **备份测试计划：** 在实施 AI 建议的大规模修改前，务必备份测试计划
@@ -99,14 +117,14 @@ jmeter.ai.default.provider=anthropic
 - **安全：** 不要在对话中分享敏感信息（凭证、专有代码等）
 - **性能影响：** 部分 AI 建议的配置可能影响测试性能，请监控资源使用
 
-## 致谢
+## 🙏 致谢
 
 本项目在设计与实现中参考了以下开源项目：
 
 - [nanobot](https://github.com/HKUDS/nanobot) — Agent 设计与实现参考
 - [jmeter-ai](https://github.com/QAInsights/jmeter-ai) — 设计灵感参考
 
-## 许可证
+## 📄 许可证
 
 MIT License
 
