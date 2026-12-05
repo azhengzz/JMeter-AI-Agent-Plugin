@@ -84,19 +84,26 @@ mvn test
 mvn test -Dtest=ClassNameTest
 ```
 
-**安装到本地 JMeter（`jmeter.home` 读自 `JMETER_HOME` 环境变量，可用 `-Djmeter.home=...` 覆盖）：**
+**安装到本地 JMeter（目标目录 = pom.xml 的 `<jmeter.home>`，当前写死为 `D:\WorkHome\git\gitee\osc\apache-jmeter-5.6.3-clean`；命令行 `-Djmeter.home=...` 优先于 pom）：**
 ```bash
-mvn clean install                    # 复制 jar/skills/templates/CLI 脚本，默认不启动 GUI
+mvn clean install                    # 复制两个 jar/skills/templates/CLI 脚本（先删 lib/ext 下旧的 jmeter-agent-*.jar），默认不启动 GUI
 mvn clean install -DskipTests
-mvn clean install -Djmeter.home=C:/path/to/apache-jmeter-5.6.3  # 未设 JMETER_HOME 时显式传路径
+mvn clean install -Djmeter.home=C:/path/to/other/apache-jmeter-5.6.3  # 临时装到别的 JMeter 目录，不必改 pom
 mvn clean install "-Dlaunch.gui=true"  # 同上 + 启动 JMeter GUI（仅 Windows；其他平台静默跳过）
 ```
 
-> **前提**：pom.xml 中 `<jmeter.home>` 写为 `${env.JMETER_HOME}`，不再写死机器路径。未设置 `JMETER_HOME` 环境变量且未传 `-Djmeter.home` 时，`${jmeter.home}` 解析为空，antrun copy 的目标退化为项目根下的相对路径 `lib/ext`（静默复制到错处，不报错）。故**裸跑 `mvn install` 前须先配 `JMETER_HOME`**。JDK 相关写死也已移除：编译器/测试 JVM 均归零为 `JAVA_HOME`（当前 `D:\IDE\Java\jdk-17.0.8`），换 JDK 版本靠改 `JAVA_HOME`。
+> **前提**：pom.xml 中 `<jmeter.home>` 是写死的机器路径，**不读 `JMETER_HOME` 环境变量**。换机器或换 JMeter 目录时，要么改 pom 里这一行，要么每次传 `-Djmeter.home=...`。JDK 相关写死已移除：编译器/测试 JVM 均归零为 `JAVA_HOME`（当前 `D:\IDE\Java\jdk-17.0.8`），换 JDK 版本靠改 `JAVA_HOME`。
+>
+> **环境变量 `JMETER_HOME` 仍然影响两处，与 pom 无关**：CLI 启动脚本 `jmeter-cli.bat` / `.sh` 用它（未设置时才从脚本位置推断）来定位插件 jar 和工作区 `bin/jmeter-agent`；读它的测试（如 `SnapshotTreeCloneTest`、`PackagedJarSmokeTest`）用它定位 JMeter 安装。本机该变量指向不带 `-clean` 的另一个安装，所以在这些场景下要对准目标安装，需覆盖环境变量或改用 `--jmeter-home` / `-Djmeter.home`。GUI 启动脚本 `jmeter.bat` 不受它影响（启动的是脚本所在目录的 `ApacheJMeter.jar`）。
 
 **跳过测试构建：**
 ```bash
 mvn clean package -DskipTests
+```
+
+**打包产物相关（两 jar 形态，见「打包形态」一节）：**
+```bash
+mvn package -DskipTests && mvn test -Dtest=PackagedJarSmokeTest -Djar.smoke=true -Djmeter.home=<JMETER_HOME>   # 打包产物冒烟（对指定的 JMeter 安装；opt-in，不在 mvn test 中自动运行）
 ```
 
 ## 高层架构
@@ -323,6 +330,7 @@ CDP 直连 Chrome 的浏览器录制能力（无代理/无 MITM 证书）：两�
 - **SystemPrompt** - 系统提示模板
 - **TextUtils** - 文本处理工具
 - **VersionUtils** - 版本比较工具
+- **PackagingCheck** - 两 jar 配套自检（插件 jar 与依赖 jar 的依赖修订号比对，见「打包形态」）
 - **WorkspaceInitializer** - 工作空间初始化
 - **JMeterElementManager** - JMeter 元素管理
 
@@ -347,7 +355,7 @@ CDP 直连 Chrome 的浏览器录制能力（无代理/无 MITM 证书）：两�
   - 类型驱动的 `${...}` 变量引用（数值类型 Integer/Long/Float/Double/Number 接受引用字符串；Boolean/枚举/Object/Array 拒绝；无需字段级开关）。注意这是**插件策略而非 JMeter 引擎限制**：JMeter 5.6.3 的 PreCompiler/ValueReplacer 把 `stringProp` 里的 `${...}` 编译为 FunctionProperty，之后 `getIntValue()`/`getDoubleValue()`/`getBooleanValue()` 都解析已求值字符串，因此引擎对 Boolean 与数值一视同仁；真正约束只是载体必须是 `stringProp`（`boolProp` 静默变 false、`intProp` 会导致 .jmx 打不开）。插件对 Boolean 保持严格，是因未定义变量会静默读作 false、`getBooleanValue()` 只认字面 `true`、且 GUI 的表达式入口是隐藏的右键菜单（`JBooleanPropertyEditor`，5.6 起 EXPERIMENTAL）
   - 嵌套属性（`properties`）和集合项属性（`itemProperties`）
 
-**部署位置：** 构建时复制到 `{JMETER_HOME}/bin/jmeter-agent/skills/jmeter/references/`
+**部署位置：** 构建时复制到 `{jmeter.home}/bin/jmeter-agent/skills/jmeter/references/`
 
 **Schema 目录结构：**（按**来源**分 3 个顶层目录，其下按**功能类别**分子目录；`ComponentSchemaLoader` 递归扫描，文件放在哪个 `source` 目录不影响加载，仅用于区分原生与第三方）
 ```
@@ -411,7 +419,8 @@ Agent 的技能通过文件系统组织，每个技能包含一个 `SKILL.md` �
 - **intellisense/** - 智能提示测试
   - `CommandIntellisenseProviderTest` / `InputBoxIntellisenseTest` / `IntellisensePopupTest`
 - **utils/** - 工具类测试
-  - `VersionUtilsTest`
+  - `VersionUtilsTest` / `PackagingCheckTest`
+- **packaging/** - 打包产物守卫：`PackagedJarSmokeTest`（opt-in：`-Djar.smoke=true` 且已 `mvn package` 且指定了 JMeter 安装——`-Djmeter.home` 优先于环境变量 `JMETER_HOME`——才运行）先查两 jar 结构，再起子进程跑 `JarSmokeBoot` / `JarSmoke`——复刻 JMeter 类加载顺序验证真实产物，见「打包形态」
 
 ## 关键设计模式
 
@@ -433,6 +442,36 @@ Agent 的技能通过文件系统组织，每个技能包含一个 `SKILL.md` �
 | snakeyaml | 2.2 | YAML 解析 |
 | JUnit 5 | 5.10.1 | 单元测试 |
 | Mockito | 5.8.0 | Mock 测试 |
+
+## 打包形态：插件 jar + 依赖 jar
+
+构建产出两个 jar，都装进 `{jmeter.home}/lib/ext`：
+
+| 产物 | 内容 | 何时变化 |
+|---|---|---|
+| `jmeter-agent-<版本>.jar`（约 1.2 MB） | 仅插件自己的类与资源；清单含 `Main-Class`（CLI）、`Class-Path: jmeter-agent-deps.jar` 与 `Jmeter-Agent-Deps-Revision` | 每次发版 |
+| `jmeter-agent-deps.jar`（约 93 MB） | 插件需要的全部第三方依赖，清单带 `Jmeter-Agent-Deps-Revision` | 仅当依赖版本变化 |
+
+**为什么拆**：JMeter 发行版仓库直接提交 jar。git 按内容存对象，且推送不对大文件做增量，单 jar 方案每发一版仓库都多一整个 jar；拆分后依赖 jar 在依赖不变的各版本间**字节完全相同**（同一个 git 对象，零增长），每版只多约 1.2 MB 的插件 jar。
+
+**运行时事实（改打包前必读）**：
+- JMeter 5.6.3 `NewDriver` 把 `lib`、`lib/ext`、`lib/junit` 的 jar 按「目录顺序 + 文件名排序」放进**同一个** `URLClassLoader`，同名的类/资源永远取排在前面的。所以 **`lib/` 已有的东西在 GUI 进程里永远不会从插件 jar 加载**——不打包它们是纯减重、零行为变化。
+- jar 清单的 `Class-Path` 对任何处在类路径上的 jar 都生效（`URLClassLoader` 与 `java -jar` / `-cp` 一致）：依赖 jar 被排在插件 jar 的位置上加载。因此 CLI 用 `java -jar 插件jar` 或 `-cp 插件jar` 都自包含，启动脚本的启动行不用改；但启动脚本按 `jmeter-agent-*.jar` 找「最新的 jar」时必须跳过 `jmeter-agent-deps.jar`（它匹配同一通配符，自身没有 CLI）。
+- **依赖 jar 的内容不得含项目版本号或构建时间**（清单 `Class-Path` 必须是固定名）——含了就每版一个新 blob，拆分白做。`project.build.outputTimestamp` 固定时间戳保证同输入同字节（仅在本机同一 JDK 下验证过）。
+- shade 的 `finalName` 一旦设置就不再把 classifier 拼进文件名：`jmeter-agent-deps.jar` 这个名字正是由 `${project.artifactId}-deps` 得来的。
+
+**依赖 jar 里有什么、没什么**：
+- 不含 JMeter `lib/` 已提供的库：`ApacheJMeter_core` 为 `provided`，其余经 shade `artifactSet` 排除（commons-io、commons-lang3、httpclient5、httpcore5、annotations、asm、snakeyaml）。
+- **有意保留** Jackson 2.20.1、kotlin-stdlib 2.3.21、log4j/slf4j 的副本：GUI 里被 `lib/` 的版本遮蔽（行为与拆分前一致），但 CLI 是脱离 JMeter 的裸 java 进程，需要它们（`IpcClient` / `InstanceRegistry` 有 slf4j Logger，只测 `--help` 发现不了缺它们）。
+- 不含 OpenTelemetry、zstd-jni、jmustache：只经 OTel 自己的 ServiceLoader provider 可达，插件从不启动 OTel SDK。LangSmith SDK 里基于 OTel 的追踪（`com.langchain.smith.otel`）与提示词模板（`...smith.prompts`）两组类因此引用不到它们——插件不调用这两组类，守卫测试按「第三方代码引用有意不带的库」豁免。
+- jtokkit 只留 `cl100k_base` 词表：代码只用 `CL100K_BASE`，`MemoryConsolidator` 须用 `newLazyEncodingRegistry()`——默认注册表会在类初始化时急切加载全部词表。
+- 三家 SDK（openai-java-core / anthropic-java-core / langsmith-java-core）**完整保留，不裁剪**。它们是生成式代码，每个端点一对服务实现加一个模型包，插件只用少数几个，占了依赖 jar 的绝大部分。曾评估过按「插件代码可达的引用闭包」生成白名单，可把依赖 jar 从约 93 MB 降到约 21 MB，但需要生成脚本、升级 SDK 后要重新生成，故不采用；换来的体积只在依赖变化时才产生新的 git 对象，每发一版的仓库增长不受影响。
+
+**改动依赖或 SDK 版本后**：`mvn clean package -DskipTests` → 跑打包产物冒烟。依赖修订号会自动变化，没有其它手工步骤。
+
+**两 jar 配套自检**：依赖修订号 `Jmeter-Agent-Deps-Revision` 写在两个 jar 的清单里，由构建**自动计算**，没有需要手工维护的数字。`prepare-package` 阶段：`dependency:build-classpath` 导出运行时依赖清单 → antrun 的 `deps-revision` 执行调用 `PackagingCheck.revision`（对「依赖 jar 文件名排序 + shade 插件配置文本」做 SHA-256 取 16 位），经 `exportAntProperties` 回传为 `agent.deps.revision` → jar 插件把它写进插件 jar 清单；shade 把它写进依赖 jar 的清单，并由 IncludeResourceTransformer 写成依赖 jar 里的文件 `META-INF/jmeter-agent/revision`。这个路径只有依赖 jar 有——**插件 jar 绝不能带这个文件**：同名资源插件 jar 优先应答，带了检查就变成自己比自己、永远通过（守卫测试对此有断言）。效果：依赖升级会自动改变修订号；发版改版本号或动无关的构建配置不会（依赖 jar 因此仍逐字节不变）。antrun 3.x 不做 Maven 表达式插值，target 里只能用已有的 Ant 属性（`${project.build.directory}`、`${ant.file}`）。`PackagingCheck` 在 `SelectionInitCommand` 启动时经类路径查找该文件（所以同时证明了依赖 jar 经插件 jar 清单的 `Class-Path` 可达），把文件内容与插件 jar 清单里的修订号比对：找不到文件（依赖 jar 缺失或过旧）、内容不是修订号（损坏）或两者不符时，`jmeter.log` 报 ERROR，聊天面板欢迎语顶部显示安装问题。它只检查依赖 jar，发现不了 `lib/ext` 里残留的旧插件 jar（安装步骤为此先删旧 jar）。
+
+**守卫测试**（`PackagedJarSmokeTest`）：先查结构（插件 jar 无第三方类、依赖 jar 无插件类、依赖 jar 不含与 JMeter `lib/`、`lib/ext`、`lib/junit` 字节相同的条目、两 jar 清单里的依赖修订号一致且是构建期算出的 16 位十六进制而不是未解析的占位符），再在**复刻 JMeter 类加载顺序**的子进程里跑：全部类的反射链接检查、全部插件类的静态初始化、三家 provider 的普通/工具调用/流式请求（对本地假 HTTP 服务），以及 CLI 的自包含运行。`JarSmokeBoot` 只用 JDK，经子加载器驱动插件代码，保证没有第三方类从测试类路径漏进来。改 pom 的 shade 配置、升级依赖、改 `MemoryConsolidator` 的词表用法之后都要跑。它看不到 Swing/EDT 行为与真实网关，发版前仍需一轮 GUI 冒烟。
 
 ## 配置
 

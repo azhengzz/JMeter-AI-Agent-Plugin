@@ -44,11 +44,12 @@ Gitee Ai 是一个 JMeter AI 助手插件：用自然语言描述需求，AI 直
 到 [Releases](https://github.com/azhengzz/JMeter-Agent/releases) 页下载最新版本的三个附件：
 
 - `jmeter-agent-x.y.z.jar` — 插件本体
+- `jmeter-agent-deps.jar` — 插件依赖的第三方库（与插件 jar 配套，必须来自同一版本）
 - `jmeter-agent.zip` — 技能与模板文件
 
 ### 2. 安装
 
-- 把 jar 放入 `<jmeter安装目录>/lib/ext/`，并删除该目录下旧版本的 `jmeter-agent-*.jar`
+- 把**两个 jar 一起**放入 `<jmeter安装目录>/lib/ext/`，并删除该目录下旧版本的 `jmeter-agent-*.jar`
 - 把 zip 解压后的**全部内容**复制到 `<jmeter安装目录>/bin/jmeter-agent/`
 
 ### 3. 配置
@@ -90,14 +91,14 @@ jmeter.ai.default.provider=anthropic
 
 常用命令：`/new` 开新会话 · `/status` 查状态 · `/goal <需求>` 让 AI 自主迭代直到目标达成 · `/help` 查看全部命令。
 
-> 想从源码构建？设置 `JMETER_HOME` 环境变量后执行 `mvn clean install`。
+> 想从源码构建？执行 `mvn clean install`。安装目标目录是 pom.xml 里的 `<jmeter.home>`（换机器时改它，或临时传 `-Djmeter.home=<JMeter 目录>`）。
 
 ## 💡 卡住了？
 
 - **改了配置没生效** — `user.properties` 只在启动时读取，重启 JMeter。
 - **怎么换模型** — 配置对应提供者的 key 并设置 `jmeter.ai.default.provider`（见上方第 3 步示例）；运行中也可在面板下方的模型选择器直接切换。
 - **不想花 API 费用** — 用 [Ollama](https://ollama.com) 跑本地模型，无需 API Key：设 `jmeter.ai.default.provider=ollama` 即可（默认端点 `http://localhost:11434/v1`）。
-- **Alt+V 没反应 / 找不到 AI 菜单** — 检查 jar 是否在 `lib/ext/`、zip 内容是否解压到了 `bin/jmeter-agent/`、JMeter 是否已重启。
+- **Alt+V 没反应 / 找不到 AI 菜单** — 检查两个 jar 是否都在 `lib/ext/`、zip 内容是否解压到了 `bin/jmeter-agent/`、JMeter 是否已重启。
 
 ## 📚 进阶
 

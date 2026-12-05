@@ -1329,9 +1329,15 @@ public class AiChatPanel extends JPanel
                 "- `/help` — Show available commands\n\n" +
                 "How can I assist you today?";
 
+        // An inconsistent pair of plugin jar / dependency jar is reported here, where the user
+        // looks first, in addition to jmeter.log (see PackagingCheck).
+        String packagingProblem = org.gitee.jmeter.ai.utils.PackagingCheck.problem();
+        final String rendered = packagingProblem == null ? welcomeMessage
+                : "> **Installation problem**\n> " + packagingProblem + "\n\n" + welcomeMessage;
+
         // 构造线程不保证 EDT（面板懒创建路径）；TranscriptView 变更入口有 EDT 断言，
         // EDT 上保持同步渲染，非 EDT 自投 EDT
-        Runnable append = () -> transcript.addAssistantMarkdown(welcomeMessage);
+        Runnable append = () -> transcript.addAssistantMarkdown(rendered);
         if (EventQueue.isDispatchThread()) {
             append.run();
         } else {

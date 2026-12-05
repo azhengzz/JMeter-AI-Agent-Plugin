@@ -6,7 +6,7 @@
 
     <groupId>org.gitee</groupId>
     <artifactId>jmeter-agent</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <name>jmeter-agent</name>
     <description>Gitee Ai - JMeter Agent for performance engineers</description>
     <licenses>
@@ -26,7 +26,10 @@
     <properties>
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
-        <jmeter.home>${env.JMETER_HOME}</jmeter.home>
+        <!-- Fixed build timestamp: the same sources produce byte-identical jars, so a dependency jar
+             whose content did not change is the same git object from release to release. -->
+        <project.build.outputTimestamp>2026-01-01T00:00:00Z</project.build.outputTimestamp>
+        <jmeter.home>D:\WorkHome\git\gitee\osc\apache-jmeter-5.6.3-clean</jmeter.home>
     </properties>
     <repositories>
         <repository>
@@ -94,10 +97,13 @@
             <artifactId>jtokkit</artifactId>
             <version>1.1.0</version>
         </dependency>
+        <!-- provided: JMeter and its transitive libraries come from the host installation and must
+             not end up in the dependency jar (see the shade plugin below) -->
         <dependency>
             <groupId>org.apache.jmeter</groupId>
             <artifactId>ApacheJMeter_core</artifactId>
             <version>5.6.3</version>
+            <scope>provided</scope>
             <exclusions>
                 <exclusion>
                     <groupId>net.sf.saxon</groupId>
@@ -158,12 +164,6 @@
             <artifactId>log4j-slf4j-impl</artifactId>
             <version>2.17.2</version>
         </dependency>
-        <dependency>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-compiler-plugin</artifactId>
-            <version>3.10.0</version>
-        </dependency>
-
         <!-- JUnit 5 dependencies -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
@@ -233,36 +233,46 @@
                     <maxmem>512m</maxmem>
                 </configuration>
             </plugin>
+            <!-- The plugin jar: only this project's own classes and resources. The manifest lets
+                 `java -jar` run the CLI, loading the dependency jar that sits next to it, and carries
+                 the dependency revision that PackagingCheck compares at run time (see the antrun
+                 execution that computes it). -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-assembly-plugin</artifactId>
-                <version>3.7.1</version>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.3.0</version>
                 <configuration>
-                    <descriptorRefs>
-                        <descriptorRef>jar-with-dependencies</descriptorRef>
-                    </descriptorRefs>
                     <archive>
+                        <manifest>
+                            <mainClass>org.gitee.jmeter.ai.cli.JmeterCli</mainClass>
+                        </manifest>
                         <manifestEntries>
-                            <Class-Path>../lib/ext/ApacheJMeter_core.jar</Class-Path>
+                            <Class-Path>${project.artifactId}-deps.jar</Class-Path>
+                            <Jmeter-Agent-Deps-Revision>${agent.deps.revision}</Jmeter-Agent-Deps-Revision>
                         </manifestEntries>
                     </archive>
                 </configuration>
-                <executions>
-                    <execution>
-                        <id>assemble-all</id>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>single</goal>
-                        </goals>
-                    </execution>
-                </executions>
             </plugin>
+            <!-- The dependency jar (jmeter-agent-deps.jar): every third-party class the plugin needs,
+                 attached next to the plugin jar instead of being merged into it. It changes only when
+                 a dependency version changes; with the fixed build timestamp it
+                 is then byte-identical from release to release.
+                 Left out: everything JMeter itself ships, because lib/, lib/ext and lib/junit share
+                 one class loader that is searched in that order, so a class in lib/ is never loaded
+                 from here. The Jackson, kotlin-stdlib and logging jars are kept on purpose: the CLI
+                 is a plain java process that needs them. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>
                 <version>3.5.1</version>
                 <configuration>
                     <createDependencyReducedPom>false</createDependencyReducedPom>
+                    <shadedArtifactAttached>true</shadedArtifactAttached>
+                    <shadedClassifierName>deps</shadedClassifierName>
+                    <!-- With a finalName set, shade drops the classifier from the file name: this is what
+                         makes the dependency jar jmeter-agent-deps.jar, the name the plugin jar's
+                         Class-Path points at and the install step copies. -->
+                    <finalName>${project.artifactId}-deps</finalName>
                     <filters>
                         <filter>
                             <artifact>*:*</artifact>
@@ -270,6 +280,24 @@
                                 <exclude>META-INF/*.SF</exclude>
                                 <exclude>META-INF/*.DSA</exclude>
                                 <exclude>META-INF/*.RSA</exclude>
+                                <!-- GraalVM native-image metadata: only the native-image tool reads it -->
+                                <exclude>META-INF/native-image/**</exclude>
+                            </excludes>
+                        </filter>
+                        <!-- Third-party code only: the plugin's own classes and resources stay in the plugin jar -->
+                        <filter>
+                            <artifact>org.gitee:jmeter-agent</artifact>
+                            <excludes>
+                                <exclude>**/*</exclude>
+                            </excludes>
+                        </filter>
+                        <!-- Token counting only uses CL100K_BASE (MemoryConsolidator, lazy registry) -->
+                        <filter>
+                            <artifact>com.knuddels:jtokkit</artifact>
+                            <excludes>
+                                <exclude>com/knuddels/jtokkit/p50k*</exclude>
+                                <exclude>com/knuddels/jtokkit/r50k*</exclude>
+                                <exclude>com/knuddels/jtokkit/o200k*</exclude>
                             </excludes>
                         </filter>
                     </filters>
@@ -277,13 +305,38 @@
                         <excludes>
                             <exclude>org.apache.jmeter:*</exclude>
                             <exclude>net.sf.saxon:*</exclude>
+                            <!-- Also shipped by JMeter's lib/, so never loaded from the dependency jar -->
+                            <exclude>commons-io:commons-io</exclude>
+                            <exclude>org.apache.commons:commons-lang3</exclude>
+                            <exclude>org.apache.httpcomponents.client5:httpclient5</exclude>
+                            <exclude>org.apache.httpcomponents.core5:httpcore5</exclude>
+                            <exclude>org.apache.httpcomponents.core5:httpcore5-h2</exclude>
+                            <exclude>org.jetbrains:annotations</exclude>
+                            <exclude>org.ow2.asm:asm</exclude>
+                            <exclude>org.yaml:snakeyaml</exclude>
+                            <!-- Only reachable through OpenTelemetry's own ServiceLoader providers; the
+                                 plugin never boots an OTel SDK (LangSmith tracing goes over plain HTTP) -->
+                            <exclude>io.opentelemetry:*</exclude>
+                            <exclude>io.opentelemetry.semconv:*</exclude>
+                            <exclude>com.github.luben:zstd-jni</exclude>
+                            <exclude>com.samskivert:jmustache</exclude>
                         </excludes>
                     </artifactSet>
                     <transformers>
-                        <!-- 设 Main-Class 让 java -jar jmeter-agent-<ver>.jar 可直接跑 CLI。
-                             不影响插件加载(JMeter 经 lib/ext + META-INF/services 加载,不看 manifest)。 -->
+                        <!-- Stamps the dependency jar with the same dependency revision as the plugin jar
+                             (PackagingCheck refuses to run a mismatched pair) -->
                         <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                            <mainClass>org.gitee.jmeter.ai.cli.JmeterCli</mainClass>
+                            <manifestEntries>
+                                <Jmeter-Agent-Deps-Revision>${agent.deps.revision}</Jmeter-Agent-Deps-Revision>
+                            </manifestEntries>
+                        </transformer>
+                        <!-- The same revision as a file inside the dependency jar, at a path nothing else
+                             uses: PackagingCheck finds the dependency jar through it and compares the value
+                             with the plugin jar's manifest. The file comes from the antrun execution above and
+                             must never be part of the plugin jar, where it would answer the lookup first. -->
+                        <transformer implementation="org.apache.maven.plugins.shade.resource.IncludeResourceTransformer">
+                            <resource>META-INF/jmeter-agent/revision</resource>
+                            <file>${project.build.directory}/deps-revision.txt</file>
                         </transformer>
                     </transformers>
                 </configuration>
@@ -306,12 +359,60 @@
                     <forkCount>1</forkCount>
                 </configuration>
             </plugin>
-            <!-- Copy JAR to JMeter lib/ext directory -->
+            <!-- Resolved runtime dependencies, the first input of the dependency revision (see the
+                 antrun execution below). Must run before it, hence the position in this pom. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.6.1</version>
+                <executions>
+                    <execution>
+                        <id>runtime-classpath</id>
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>build-classpath</goal>
+                        </goals>
+                        <configuration>
+                            <includeScope>runtime</includeScope>
+                            <outputFile>${project.build.directory}/runtime-classpath.txt</outputFile>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-antrun-plugin</artifactId>
                 <version>3.1.0</version>
                 <executions>
+                    <!-- Dependency revision of both jars: a hash of the resolved runtime dependencies and of
+                         the shade plugin's configuration, i.e. of what decides what the dependency jar
+                         contains. Computed before the jars are built and handed to the jar and shade plugins
+                         as the property agent.deps.revision, so that both manifests always agree and nobody
+                         has to remember to bump a number when a dependency changes.
+                         PackagingCheck compares the two at run time. -->
+                    <execution>
+                        <id>deps-revision</id>
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <exportAntProperties>true</exportAntProperties>
+                            <target>
+                                <!-- Values of the Maven project reach Ant as properties: project.build.directory
+                                     and ant.file (the pom); antrun does not interpolate other expressions. -->
+                                <java classname="org.gitee.jmeter.ai.utils.PackagingCheck" fork="false"
+                                      failonerror="true" classpathref="maven.runtime.classpath">
+                                    <arg value="revision"/>
+                                    <arg value="${ant.file}"/>
+                                    <arg value="${project.build.directory}/runtime-classpath.txt"/>
+                                    <arg value="${project.build.directory}/deps-revision.txt"/>
+                                </java>
+                                <loadfile srcFile="${project.build.directory}/deps-revision.txt"
+                                          property="agent.deps.revision"/>
+                            </target>
+                        </configuration>
+                    </execution>
                     <execution>
                         <id>copy-to-jmeter</id>
                         <phase>install</phase>
@@ -322,7 +423,15 @@
                             <target>
                                 <!-- <copy file="${project.build.directory}/${project.build.finalName}.jar"
                                       todir="C:/Users/Navee/tools/apache-jmeter-5.6.3/lib/ext"/> -->
+                                <!-- Replace every older plugin jar, then install the plugin jar and the
+                                     dependency jar together. JMeter loads all of lib/ext, so a leftover
+                                     older jmeter-agent-*.jar would shadow the new one. -->
+                                <delete>
+                                    <fileset dir="${jmeter.home}/lib/ext" includes="jmeter-agent-*.jar"/>
+                                </delete>
                                 <copy file="${project.build.directory}/${project.build.finalName}.jar"
+                                    todir="${jmeter.home}/lib/ext"/>
+                                <copy file="${project.build.directory}/${project.artifactId}-deps.jar"
                                     todir="${jmeter.home}/lib/ext"/>
 
                                 <!-- Copy built-in skills to JMeter bin/jmeter-agent/skills directory.

@@ -43,11 +43,12 @@ Requires **JMeter 5.6.3 + JDK 17 or later**.
 From the [Releases](https://github.com/azhengzz/JMeter-Agent/releases) page, download the three assets of the latest version:
 
 - `jmeter-agent-x.y.z.jar` — the plugin itself
+- `jmeter-agent-deps.jar` — the third-party libraries the plugin needs (it belongs to the plugin jar; both must come from the same release)
 - `jmeter-agent.zip` — skills and templates
 
 ### 2. Install
 
-- Put the jar into `<jmeter-home>/lib/ext/` and delete any older `jmeter-agent-*.jar` there
+- Put **both jars** into `<jmeter-home>/lib/ext/` and delete any older `jmeter-agent-*.jar` there
 - Copy **everything** extracted from the zip into `<jmeter-home>/bin/jmeter-agent/`
 
 ### 3. Configure
@@ -89,14 +90,14 @@ Open the chat panel via the **AI** menu or the toolbar button (shortcut `Alt+V`)
 
 Common commands: `/new` fresh session · `/status` bot status · `/goal <objective>` let the AI iterate autonomously until the goal is met · `/help` list all commands.
 
-> Prefer building from source? Set the `JMETER_HOME` environment variable and run `mvn clean install`.
+> Prefer building from source? Run `mvn clean install`. The target installation is `<jmeter.home>` in pom.xml (change it on another machine, or pass `-Djmeter.home=<jmeter-home>` for a one-off install).
 
 ## 💡 Troubleshooting
 
 - **Changed the config but nothing happened** — `user.properties` is read only at startup; restart JMeter.
 - **How do I switch models** — Set the provider's key plus `jmeter.ai.default.provider` (see step 3 above); you can also switch at runtime via the model picker below the chat input.
 - **Don't want to pay for API usage** — Run local models with [Ollama](https://ollama.com), no API key needed: set `jmeter.ai.default.provider=ollama` (default endpoint `http://localhost:11434/v1`).
-- **Alt+V does nothing / no AI menu** — Check that the jar is in `lib/ext/`, the zip contents are extracted to `bin/jmeter-agent/`, and JMeter has been restarted.
+- **Alt+V does nothing / no AI menu** — Check that both jars are in `lib/ext/`, the zip contents are extracted to `bin/jmeter-agent/`, and JMeter has been restarted.
 
 ## 📚 Going Deeper
 

@@ -21,16 +21,16 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# --- 定位 jar:优先 shade jar(含 Main-Class);排除 assembly 的 *-jar-with-dependencies.jar ---
+# --- 定位 jar:插件 jar(含 Main-Class,依赖 jar 在其旁边经清单 Class-Path 加载);跳过 *-deps.jar ---
 JAR=""
 for f in "$REPO_ROOT"/target/jmeter-agent-*.jar; do
-    case "$f" in *-jar-with-dependencies.jar) continue;; esac
+    case "$f" in *-deps.jar) continue;; esac
     [ -f "$f" ] && JAR="$f" && break
 done
 JH="${1:-${JMETER_HOME:-}}"
 if [ -z "$JAR" ] && [ -n "$JH" ]; then
     for f in "$JH"/lib/ext/jmeter-agent-*.jar; do
-        case "$f" in *-jar-with-dependencies.jar) continue;; esac
+        case "$f" in *-deps.jar) continue;; esac
         [ -f "$f" ] && JAR="$f" && break
     done
 fi

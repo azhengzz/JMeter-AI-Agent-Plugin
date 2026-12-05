@@ -37,7 +37,9 @@ public class MemoryConsolidator {
     private static final int MAX_CONSOLIDATION_ROUNDS = 5;
     private static final int SAFETY_BUFFER = 1024;
 
-    private static final Encoding ENCODING = Encodings.newDefaultEncodingRegistry()
+    // 懒加载注册表：首次取用才解析 CL100K 词表。默认注册表会在类初始化时急切加载全部词表，
+    // 而依赖 jar 只保留了这一个（其余词表已剔除），急切加载会直接抛异常。
+    private static final Encoding ENCODING = Encodings.newLazyEncodingRegistry()
             .getEncoding(EncodingType.CL100K_BASE);
 
     private static final ToolDefinition SAVE_MEMORY_TOOL_DEF = ToolDefinition.builder()

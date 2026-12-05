@@ -17,13 +17,13 @@ set "REPO_ROOT=%~dp0.."
 set "JH=%~1"
 if "%JH%"=="" set "JH=%JMETER_HOME%"
 
-rem --- locate jar: prefer shade jar (has Main-Class); exclude assembly *-jar-with-dependencies.jar ---
+rem --- locate jar: the plugin jar (has Main-Class; the dependency jar sits next to it); skip jmeter-agent-deps.jar ---
 set "JAR="
 for /f "delims=" %%f in ('dir /b /o-d "%REPO_ROOT%\target\jmeter-agent-*.jar" 2^>nul') do (
-  echo %%f | findstr "jar-with-dependencies" >nul || ( set "JAR=%REPO_ROOT%\target\%%f" & goto :gotJar )
+  echo %%f | findstr "deps.jar" >nul || ( set "JAR=%REPO_ROOT%\target\%%f" & goto :gotJar )
 )
 if not "%JH%"=="" for /f "delims=" %%f in ('dir /b /o-d "%JH%\lib\ext\jmeter-agent-*.jar" 2^>nul') do (
-  echo %%f | findstr "jar-with-dependencies" >nul || ( set "JAR=%JH%\lib\ext\%%f" & goto :gotJar )
+  echo %%f | findstr "deps.jar" >nul || ( set "JAR=%JH%\lib\ext\%%f" & goto :gotJar )
 )
 :gotJar
 if "!JAR!"=="" ( echo Error: jmeter-agent jar not found. Run 'mvn package' or pass JMETER_HOME. 1>&2 & exit /b 2 )

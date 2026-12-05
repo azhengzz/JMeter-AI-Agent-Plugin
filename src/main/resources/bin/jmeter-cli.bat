@@ -1,7 +1,8 @@
 @echo off
 rem JMeter AI CLI launcher (Windows)
 rem Locates JMETER_HOME (env or inferred from script location) and runs the CLI
-rem from the shaded plugin jar (newest jmeter-agent-*.jar in lib/ext).
+rem from the plugin jar (newest jmeter-agent-*.jar in lib/ext). The dependency jar
+rem jmeter-agent-deps.jar is loaded through the plugin jar's manifest Class-Path.
 rem Run "jmeter-cli --help" for full usage.
 rem
 rem STRUCTURAL INVARIANT — DisableDelayedExpansion: never SET and READ the same
@@ -31,9 +32,10 @@ rem Default JMETER_HOME to the parent of this script's directory
 rem (for %%~fi is pure string normalization: cross-drive and UNC safe, no pushd side effects)
 if "%JMETER_HOME%"=="" for %%i in ("%~dp0..") do set "JMETER_HOME=%%~fi"
 
-rem Find newest jmeter-agent-*.jar in lib/ext (the shade uber jar)
+rem Find newest plugin jar in lib/ext. jmeter-agent-deps.jar matches the same pattern but has
+rem no CLI of its own, so it is skipped.
 set "JAR="
-for /f "delims=" %%f in ('dir /b /o-d "%JMETER_HOME%\lib\ext\jmeter-agent-*.jar" 2^>nul') do (
+for /f "delims=" %%f in ('dir /b /o-d "%JMETER_HOME%\lib\ext\jmeter-agent-*.jar" 2^>nul ^| findstr /v /i /e "deps.jar"') do (
     set "JAR=%JMETER_HOME%\lib\ext\%%f"
     goto :gotJar
 )
